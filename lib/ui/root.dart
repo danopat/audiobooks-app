@@ -80,6 +80,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (s == null) return;
     if (state == AppLifecycleState.resumed) {
       unawaited(s.sync.flush().whenComplete(s.library.refresh));
+      unawaited(s.downloads.resume());
     } else if (state == AppLifecycleState.paused) {
       unawaited(s.sync.flush());
     }

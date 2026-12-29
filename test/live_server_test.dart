@@ -3,16 +3,64 @@
 //     flutter test test/live_server_test.dart
 // Uses the first library and changes progress and bookmarks on one book, so
 // point it at a test server.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/data/downloads.dart';
 import 'package:audiobooks_app/data/json_store.dart';
 import 'package:audiobooks_app/data/progress_sync.dart';
+import 'package:audiobooks_app/data/transfers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+/// Fetches with a plain request. The phone's own download service, which the
+/// app uses, only exists on a phone.
+class _HttpTransfers implements Transfers {
+  _HttpTransfers(this.root);
+  final Directory root;
+  final _events = StreamController<TransferEvent>.broadcast();
+
+  @override
+  Stream<TransferEvent> get events => _events.stream;
+  @override
+  Future<void> start() async {}
+  @override
+  Future<Set<(String, int)>> active() async => {};
+  @override
+  Future<void> cancel(String bookId) async {}
+  @override
+  Future<void> cancelAll() async {}
+
+  @override
+  Future<bool> add(List<TransferRequest> files) async {
+    for (final f in files) {
+      final r = await http.get(
+        Uri.parse(f.url),
+        headers: {'authorization': 'Bearer ${f.token}'},
+      );
+      final ok = r.statusCode == 200;
+      if (ok) {
+        File('${root.path}/${f.folder}/${f.filename}')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(r.bodyBytes);
+      }
+      _events.add(
+        TransferEvent(
+          f.bookId,
+          f.track,
+          ok ? TransferState.complete : TransferState.failed,
+          status: r.statusCode,
+        ),
+      );
+    }
+    return true;
+  }
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null; // Tests can't use the network otherwise.
   final url = Platform.environment['ABS_URL'];
   test('signs in, streams, syncs, bookmarks and downloads', () async {
     final server = await AbsClient.findServer(url!);
@@ -76,16 +124,21 @@ void main() {
     marks = (await client.me()).$2.where((b) => b.itemId == book.id);
     expect(marks.map((b) => b.time), isNot(contains(33)));
 
-    // A download cut off part way carries on from where it stopped.
-    final downloads = Downloads(client, store, Directory('${dir.path}/b'));
+    final downloads = Downloads(client, store, _HttpTransfers(dir), dir);
+    await downloads.load();
+    await downloads.resume();
+    await downloads.download(book);
+    for (var i = 0; i < 100 && !downloads.isDownloaded(book.id); i++) {
+      expect(downloads.errorOf(book.id), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    expect(downloads.isDownloaded(book.id), isTrue);
     final whole = (await http.get(urls[1]!)).bodyBytes;
     final first = downloads.trackFile(book.id, book.tracks.first);
-    File('${first.path}.part')
-      ..createSync(recursive: true)
-      ..writeAsBytesSync(whole.sublist(0, 1000));
-    await downloads.download(book);
-    expect(downloads.isDownloaded(book.id), isTrue);
     expect(first.readAsBytesSync(), whole);
+    await downloads.remove(book.id);
+    expect(first.existsSync(), isFalse);
+    await downloads.close();
 
     await client.logout();
   }, skip: url == null ? 'Set ABS_URL to run against a server' : false);

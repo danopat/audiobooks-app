@@ -62,6 +62,17 @@ class Account {
   };
 }
 
+/// When a token stops working, or null when it does not say.
+DateTime? tokenExpiry(String token) {
+  try {
+    final part = base64Url.normalize(token.split('.')[1]);
+    final exp = (jsonDecode(utf8.decode(base64Url.decode(part))) as Map)['exp'];
+    return DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Addresses to try, in order, for what the person typed. An address without
 /// http:// or https:// only falls back to plain http on a home network, so a
 /// password is never sent unencrypted over the internet by surprise.
@@ -232,6 +243,18 @@ class AbsClient {
       _refreshing = null;
     }
   }();
+
+  /// The account with an access token good for most of an hour, for work the
+  /// phone does by itself later.
+  Future<Account> freshAccount({bool always = false}) => _online(() async {
+    final left = _account.refreshToken == null
+        ? null
+        : tokenExpiry(_account.accessToken)?.difference(DateTime.now());
+    if (always || (left != null && left < const Duration(minutes: 50))) {
+      await _refresh();
+    }
+    return _account;
+  });
 
   /// Sends a request, renewing the hour-long access token when it has expired.
   Future<http.StreamedResponse> send(

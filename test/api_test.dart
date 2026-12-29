@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/api/models.dart';
-import 'package:audiobooks_app/data/downloads.dart';
 import 'package:audiobooks_app/data/json_store.dart';
 import 'package:audiobooks_app/data/progress_sync.dart';
 import 'package:audiobooks_app/ui/format.dart';
@@ -100,22 +99,6 @@ void main() {
     server.sessionStatus = 403;
     await sync.flush();
     expect(sync.pendingCount, 0);
-  });
-
-  test('downloads a book, survives a restart, and removes it', () async {
-    final server = FakeServer();
-    final client = AbsClient(testAccount, httpClient: server.client);
-    final store = JsonStore(dir);
-    final files = Directory('${dir.path}/books');
-    final book = Book.fromJson(bookJson('Dracula', details: true));
-    await Downloads(client, store, files).download(book);
-    final d = Downloads(client, store, files);
-    await d.load();
-    expect(d.isDownloaded(book.id), isTrue);
-    expect(d.trackFile(book.id, book.tracks.first).lengthSync(), 10);
-    await d.remove(book.id);
-    expect(d.isDownloaded(book.id), isFalse);
-    expect(files.listSync(), isEmpty);
   });
 
   test('groups series in reading order and searches every field', () {

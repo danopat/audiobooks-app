@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/app.dart';
+import 'package:audiobooks_app/data/transfers.dart';
 import 'package:audiobooks_app/player/audio_engine.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -245,4 +247,53 @@ class FakeServer {
     }
     return http.Response('', 404);
   }
+}
+
+/// Stands in for the phone's download service. It outlives a [Downloads], as
+/// the real one outlives the app.
+class FakeTransfers implements Transfers {
+  FakeTransfers(this.root);
+  final Directory root;
+  final _events = StreamController<TransferEvent>.broadcast();
+  final queued = <(String, int), TransferRequest>{};
+  int added = 0;
+  @override
+  Stream<TransferEvent> get events => _events.stream;
+  @override
+  Future<void> start() async {}
+  @override
+  Future<bool> add(List<TransferRequest> files) async {
+    added += files.length;
+    for (final f in files) {
+      queued[(f.bookId, f.track)] = f;
+    }
+    return true;
+  }
+
+  void finish(String book, int track, {String content = '0123456789'}) {
+    final f = queued.remove((book, track))!;
+    File('${root.path}/${f.folder}/${f.filename}')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+    _events.add(TransferEvent(book, track, TransferState.complete));
+  }
+
+  void fail(String book, int track, int? status, {bool stillListed = false}) {
+    if (!stillListed) queued.remove((book, track));
+    _events.add(
+      TransferEvent(book, track, TransferState.failed, status: status),
+    );
+  }
+
+  void progress(String book, int track, double f) => _events.add(
+    TransferEvent(book, track, TransferState.running, fraction: f),
+  );
+
+  @override
+  Future<Set<(String, int)>> active() async => queued.keys.toSet();
+  @override
+  Future<void> cancel(String bookId) async =>
+      queued.removeWhere((k, _) => k.$1 == bookId);
+  @override
+  Future<void> cancelAll() async => queued.clear();
 }

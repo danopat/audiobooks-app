@@ -42,14 +42,7 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _download() async {
-    final downloads = context.read<Downloads>();
-    try {
-      await downloads.download(_book);
-    } catch (e) {
-      if (mounted) showMessage(context, messageOf(e));
-    }
-  }
+  void _download() => context.read<Downloads>().download(_book);
 
   Future<void> _removeDownload() async {
     final downloads = context.read<Downloads>();
@@ -94,6 +87,9 @@ class _BookPageState extends State<BookPage> {
     final player = context.watch<PlayerController>();
     final text = Theme.of(context).textTheme;
     final p = store.progressOf(_book.id);
+    final downloadError = context.select<Downloads, String?>(
+      (d) => d.errorOf(_book.id),
+    );
     final current = player.isCurrent(_book.id);
     final playing = current && player.playing;
     final chapters = _book.chapters;
@@ -204,6 +200,16 @@ class _BookPageState extends State<BookPage> {
                       ],
                     ),
                   ),
+                  if (downloadError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+                      child: Text(
+                        downloadError,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
                   if (_book.description.isNotEmpty)
                     _Description(_book.description),
                   Padding(
@@ -353,7 +359,7 @@ class _DownloadButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: running != null
-            ? () => downloads.cancel(book.id)
+            ? () => downloads.remove(book.id)
             : done
             ? onRemove
             : onDownload,

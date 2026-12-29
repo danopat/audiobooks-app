@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'data/settings.dart';
+import 'data/transfers.dart';
 import 'player/audio_engine.dart';
 import 'ui/root.dart';
 
@@ -13,6 +14,7 @@ Future<void> main() async {
     engine: await JustAudioEngine.start(),
     settings: Settings(await SharedPreferences.getInstance()),
     vault: SecureVault(),
+    transfers: BackgroundTransfers(),
     dir: await getApplicationSupportDirectory(),
   );
   await model.start();

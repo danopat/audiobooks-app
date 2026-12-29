@@ -46,7 +46,7 @@ class Settings extends ChangeNotifier {
   Map<String, dynamic> get device => {
     'deviceId': _prefs.getString('deviceId'),
     'clientName': 'Audiobooks app',
-    'clientVersion': '0.1.0',
+    'clientVersion': '0.2.0',
     'manufacturer': '',
     'model': Platform.isIOS
         ? 'iPhone'

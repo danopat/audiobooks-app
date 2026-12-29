@@ -13,6 +13,7 @@ import 'data/json_store.dart';
 import 'data/library_store.dart';
 import 'data/progress_sync.dart';
 import 'data/settings.dart';
+import 'data/transfers.dart';
 import 'player/audio_engine.dart';
 import 'player/player_controller.dart';
 
@@ -68,9 +69,11 @@ class AppModel extends ChangeNotifier {
     required this.settings,
     required this.vault,
     required this.dir,
+    required this.transfers,
     this.httpClient,
   });
   final http.Client? httpClient;
+  final Transfers transfers;
   final AudioEngine engine;
   final Settings settings;
   final AccountVault vault;
@@ -96,7 +99,7 @@ class AppModel extends ChangeNotifier {
       await old.sync.save();
       old.player.dispose();
       session = null;
-      if (!same) await _erase(old);
+      same ? await old.downloads.close() : await _erase(old);
     }
     await vault.write(account);
     needsSignIn = false;
@@ -116,11 +119,7 @@ class AppModel extends ChangeNotifier {
       },
     );
     final library = LibraryStore(client, store);
-    final downloads = Downloads(
-      client,
-      store,
-      Directory(p.join(dir.path, 'books')),
-    );
+    final downloads = Downloads(client, store, transfers, dir);
     final sync = ProgressSync(client, store);
     await Future.wait([library.loadCached(), downloads.load(), sync.load()]);
     session = UserSession(
@@ -140,6 +139,7 @@ class AppModel extends ChangeNotifier {
     // Listening from the last trip offline goes up before fresh progress
     // comes down.
     unawaited(sync.flush().whenComplete(library.refresh));
+    unawaited(downloads.resume());
   }
 
   Future<void> signOut() async {

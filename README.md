@@ -7,8 +7,8 @@ An app for Android and iPhone to listen to audiobooks from your own
 - **Player** with chapters, speed for each book, sleep timer (minutes or end of
   chapter), bookmarks, and lock screen and headphone controls.
 - **Library** by book, series or author, with search as you type.
-- **Offline.** Download books, and listening done without a connection is sent
-  to the server later.
+- **Offline.** Download books, also while the app is in the background or
+  closed. Listening done without a connection is sent to the server later.
 - **In step with your other devices.** Position, finished books, bookmarks and
   listening time live on the server.
 

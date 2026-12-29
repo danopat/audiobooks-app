@@ -20,6 +20,7 @@ void main() {
   late FakeEngine engine;
   late PlayerController player;
   late Downloads downloads;
+  late FakeTransfers transfers;
   late ProgressSync sync;
   var now = DateTime(2026, 12, 29, 20);
 
@@ -44,7 +45,9 @@ void main() {
     engine = FakeEngine();
     final client = AbsClient(testAccount, httpClient: server.client);
     final store = JsonStore(dir);
-    downloads = Downloads(client, store, Directory('${dir.path}/books'));
+    transfers = FakeTransfers(dir);
+    downloads = Downloads(client, store, transfers, dir);
+    await downloads.load();
     sync = ProgressSync(client, store, now: () => now);
     player = PlayerController(
       engine: engine,
@@ -58,6 +61,7 @@ void main() {
   });
   tearDown(() async {
     player.dispose();
+    await downloads.close();
     await sync.flush();
     dir.deleteSync(recursive: true);
   });
@@ -181,6 +185,11 @@ void main() {
 
   test('a downloaded book plays offline', () async {
     await downloads.download(book);
+    transfers
+      ..finish('dracula', 1)
+      ..finish('dracula', 2);
+    await pumpEventQueue(times: 200);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     server.down = true;
     await player.open(book);
     expect(player.error, isNull);

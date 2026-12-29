@@ -21,7 +21,7 @@ void main() {
   late FakeEngine engine;
 
   setUpAll(() async {
-    if (!_pictures) return;
+    // Real letters: the stand-in font is far wider than any real one.
     final text = FontLoader('Albert Sans');
     for (final w in [400, 500, 600, 700]) {
       text.addFont(rootBundle.load('assets/fonts/AlbertSans-$w.ttf'));
@@ -110,6 +110,7 @@ void main() {
       settings: Settings(prefs),
       vault: MemoryVault(account),
       dir: dir,
+      transfers: FakeTransfers(dir),
       httpClient: server.client,
     );
     await t.runAsync(() async {
