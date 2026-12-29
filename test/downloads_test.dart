@@ -26,6 +26,7 @@ void main() {
       await d.close();
     }
     open.clear();
+    await filesWritten();
     dir.deleteSync(recursive: true);
   });
 

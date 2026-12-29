@@ -13,7 +13,10 @@ import 'support/fakes.dart';
 void main() {
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('abs'));
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() async {
+    await filesWritten();
+    dir.deleteSync(recursive: true);
+  });
 
   test('only falls back to plain http on a home network', () {
     expect(serverCandidates('books.example.com/'), [

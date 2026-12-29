@@ -58,12 +58,13 @@ void main() {
       ).client,
     );
     await model.start();
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await waitUntil(() => model.session!.library.loadedOnce);
+    await filesWritten();
   });
   tearDown(() async {
     model.session?.player.dispose();
     model.session = null;
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await filesWritten();
     dir.deleteSync(recursive: true);
   });
 

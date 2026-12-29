@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/app.dart';
+import 'package:audiobooks_app/data/json_store.dart';
 import 'package:audiobooks_app/data/settings.dart';
 import 'package:audiobooks_app/ui/root.dart';
 import 'package:flutter/services.dart';
@@ -115,7 +116,8 @@ void main() {
     );
     await t.runAsync(() async {
       await model.start();
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await waitUntil(() => model.session?.library.loading != true);
+      await filesWritten();
     });
     await t.pumpWidget(AudiobooksApp(model: model));
     await t.pump();
@@ -125,7 +127,7 @@ void main() {
 
   /// Lets real file and network work finish, then animations.
   Future<void> settle(WidgetTester t) async {
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 6 || (JsonStore.pending > 0 && i < 200); i++) {
       await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 30)),
       );
@@ -144,11 +146,9 @@ void main() {
   /// Leaves no timer running when a test ends.
   Future<void> finish(WidgetTester t, AppModel model) async {
     await t.pumpWidget(const SizedBox());
-    await t.runAsync(() async {
-      model.session?.player.dispose();
-      model.session = null;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
+    model.session?.player.dispose();
+    model.session = null;
+    await settle(t);
     await t.pump(const Duration(seconds: 1));
   }
 

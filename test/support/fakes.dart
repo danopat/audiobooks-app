@@ -4,10 +4,27 @@ import 'dart:io';
 
 import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/app.dart';
+import 'package:audiobooks_app/data/json_store.dart';
 import 'package:audiobooks_app/data/transfers.dart';
 import 'package:audiobooks_app/player/audio_engine.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+/// Waits for files being written, so a test can delete its folder.
+Future<void> filesWritten() async {
+  var quiet = 0;
+  for (var i = 0; i < 500 && quiet < 5; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    quiet = JsonStore.pending > 0 ? 0 : quiet + 1;
+  }
+}
+
+/// Waits for [done], for at most five seconds.
+Future<void> waitUntil(bool Function() done) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
 
 class FakeEngine implements AudioEngine {
   @override

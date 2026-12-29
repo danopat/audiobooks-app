@@ -70,6 +70,7 @@ void main() {
     player.dispose();
     await downloads.close();
     await sync.flush();
+    await filesWritten();
     dir.deleteSync(recursive: true);
   });
 
@@ -288,7 +289,7 @@ void main() {
       ..finish('dracula', 1)
       ..finish('dracula', 2);
     await pumpEventQueue(times: 200);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await waitUntil(() => downloads.isDownloaded('dracula'));
     server.down = true;
     await player.open(book);
     expect(player.error, isNull);
