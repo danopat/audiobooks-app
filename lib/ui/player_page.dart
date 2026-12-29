@@ -73,7 +73,7 @@ class PlayerPage extends StatelessWidget {
               final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
               final cover = min(
                 min(box.maxWidth - 80, 420.0),
-                box.maxHeight - 440 * scale,
+                box.maxHeight - (player.returnTo == null ? 440 : 500) * scale,
               ).clamp(96.0, 420.0);
               return SingleChildScrollView(
                 child: ConstrainedBox(

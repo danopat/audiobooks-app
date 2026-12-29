@@ -182,7 +182,7 @@ void main() {
     expect(engine.position, 0);
     // Gone to the first chapter, so there is a way back.
     await picture(t, 'way-back');
-    await t.tap(find.textContaining('Back to where you were').last);
+    await t.tap(find.textContaining('Go back to').last);
     await settle(t);
     expect(engine.position, closeTo(9.3 * 3600, 1));
     // A tap on the bar does nothing; dragging its knob does.

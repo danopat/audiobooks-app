@@ -326,7 +326,7 @@ class ReturnButton extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.undo_rounded),
                 label: Text(
-                  'Back to where you were, ${formatClock(place)}',
+                  'Go back to ${formatClock(place)}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

@@ -47,8 +47,10 @@ void main() {
     return d;
   }
 
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 80));
+  Future<void> settle() async {
+    await pumpEventQueue();
+    await open.last.idle;
+  }
 
   test('shows progress over all files and finishes', () async {
     final d = await start();

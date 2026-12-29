@@ -98,6 +98,16 @@ class Downloads extends ChangeNotifier {
 
   /// Runs one change at a time, so that files finishing together and taps in
   /// between never work on the same book at once.
+  /// Done when everything the phone reported so far has been handled.
+  @visibleForTesting
+  Future<void> get idle async {
+    Future<void> last;
+    do {
+      last = _queue;
+      await last;
+    } while (last != _queue);
+  }
+
   Future<void> _serial(Future<void> Function() f) {
     final next = _queue.then((_) => f());
     _queue = next.catchError((Object _) {});
