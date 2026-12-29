@@ -43,6 +43,35 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
+  /// A stray tap in the list must not lose the place in a started book.
+  Future<void> _playChapter(int i, bool isHere) async {
+    final player = context.read<PlayerController>();
+    final p = context.read<LibraryStore>().progressOf(_book.id);
+    final chapter = _book.chapters[i];
+    if (isHere) return player.open(_book);
+    if (player.isCurrent(_book.id) || (p != null && p.inProgress)) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Jump to ${chapter.title}?'),
+          content: const Text('You leave the place where you stopped.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Stay'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Jump'),
+            ),
+          ],
+        ),
+      );
+      if (!(yes ?? false)) return;
+    }
+    await player.open(_book, at: chapter.start);
+  }
+
   void _download() => context.read<Downloads>().download(_book);
 
   Future<void> _removeDownload() async {
@@ -274,7 +303,7 @@ class _BookPageState extends State<BookPage> {
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  onTap: () => player.open(_book, at: chapters[i].start),
+                  onTap: () => _playChapter(i, i == at),
                 ),
               ),
             ),

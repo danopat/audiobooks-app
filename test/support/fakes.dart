@@ -94,6 +94,9 @@ class FakeEngine implements AudioEngine {
   @override
   Future<void> setSpeed(double speed) async => this.speed = speed;
   double volume = 1;
+  bool remoteSeek = false;
+  @override
+  void allowRemoteSeek(bool allow) => remoteSeek = allow;
   @override
   Future<void> setVolume(double volume) async => this.volume = volume;
   @override

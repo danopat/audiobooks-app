@@ -180,6 +180,16 @@ void main() {
     await t.tap(find.text('Loomings'));
     await settle(t);
     expect(engine.position, 0);
+    // Gone to the first chapter, so there is a way back.
+    await picture(t, 'way-back');
+    await t.tap(find.textContaining('Back to where you were').last);
+    await settle(t);
+    expect(engine.position, closeTo(9.3 * 3600, 1));
+    // A tap on the bar does nothing; dragging its knob does.
+    final bar = t.getRect(find.byType(Slider));
+    await t.tapAt(Offset(bar.left + 20, bar.center.dy));
+    await settle(t);
+    expect(engine.position, closeTo(9.3 * 3600, 1));
     await t.tap(find.text('Speed'));
     await settle(t);
     await t.tap(find.text('1.5x'));

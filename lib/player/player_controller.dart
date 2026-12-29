@@ -57,7 +57,11 @@ class PlayerController extends ChangeNotifier {
       ..pause = pause
       ..back = back
       ..forward = forward
-      ..seek = seek;
+      ..seek = (p) async {
+        if (settings.lockScreenSeek) await seek(p);
+      };
+    settings.addListener(_applySettings);
+    _applySettings();
     _subs = [
       engine.states.listen(_onState),
       engine.positions.listen(_onPosition),
@@ -85,6 +89,18 @@ class PlayerController extends ChangeNotifier {
   SleepTimer? sleep;
   int chapterIndex = 0;
   final position = ValueNotifier<double>(0);
+
+  /// Where the listener was before jumps, the latest last.
+  List<double> places = [];
+  double? _runFrom;
+  bool _runNoted = false;
+  DateTime? _lastJump;
+  double _sinceJump = double.infinity;
+
+  /// The place to offer going back to, for ten minutes of listening after a
+  /// jump. That is long enough to notice one that a pocket made.
+  double? get returnTo =>
+      places.isNotEmpty && _sinceJump < 600 ? places.last : null;
 
   /// How long before the end the sleep timer starts turning the sound down,
   /// and a shake gives more time.
@@ -166,6 +182,12 @@ class PlayerController extends ChangeNotifier {
       }
       if (id != _loadId) return;
       book = full;
+      places = settings.placesOf(full.id);
+      _runFrom = null;
+      _sinceJump = double.infinity;
+      if (at != null) {
+        _noteJump(library.progressOf(full.id)?.currentTime ?? 0, at);
+      }
       position.value = start;
       chapterIndex = full.chapterIndexAt(start);
       await _load(start);
@@ -254,7 +276,7 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
       }
     } else if (from != position.value) {
-      await seek(from);
+      await _moveTo(from);
     }
     _pausedAt = null;
     _lastTick = _now();
@@ -286,7 +308,61 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> toggle() => playing ? pause() : play();
 
+  void _applySettings() => engine.allowRemoteSeek(settings.lockScreenSeek);
+
+  /// Moves because the listener, or their pocket, asked for it.
   Future<void> seek(double to) async {
+    final b = book;
+    if (b == null || !_opened) return;
+    _noteJump(position.value, to.clamp(0, b.duration).toDouble());
+    await _moveTo(to);
+    notifyListeners();
+  }
+
+  /// Remembers the place before a jump. Jumps that follow each other count as
+  /// one, so the first place is kept however many buttons were pressed.
+  void _noteJump(double from, double to) {
+    final now = _now();
+    final last = _lastJump;
+    _lastJump = now;
+    if (_runFrom == null ||
+        last == null ||
+        now.difference(last) > const Duration(minutes: 2)) {
+      _runFrom = from;
+      _runNoted = false;
+    }
+    final start = _runFrom!;
+    // Skipping back a sentence or two is not worth a way back.
+    final far = (to - start).abs() >= 60;
+    if (far && !_runNoted) {
+      places = [...places.skip(max(0, places.length - 4)), start];
+    } else if (!far && _runNoted) {
+      places = places.sublist(0, places.length - 1);
+    }
+    _runNoted = far;
+    _sinceJump = far ? 0 : double.infinity;
+    settings.setPlaces(book!.id, places);
+  }
+
+  /// Goes back to one of [places].
+  Future<void> goBackTo(double place) async {
+    final b = book;
+    if (b == null || !_opened) return;
+    places = [...places]..remove(place);
+    _runFrom = null;
+    _sinceJump = double.infinity;
+    settings.setPlaces(b.id, places);
+    await _moveTo(place);
+    notifyListeners();
+  }
+
+  /// Stops offering the way back. The place stays in the bookmarks list.
+  void dismissReturn() {
+    _sinceJump = double.infinity;
+    notifyListeners();
+  }
+
+  Future<void> _moveTo(double to) async {
     final b = book;
     if (b == null || !_opened) return;
     final t = to.clamp(0, b.duration).toDouble();
@@ -474,6 +550,10 @@ class PlayerController extends ChangeNotifier {
   void _record(num listened) {
     final b = book;
     if (b == null || loading) return;
+    if (returnTo != null) {
+      _sinceJump += listened;
+      if (returnTo == null) notifyListeners();
+    }
     _moved = true;
     sync.update(position.value, listened.toDouble());
     // Once every few seconds is plenty for the lists on screen.
@@ -548,6 +628,7 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     _ticker.cancel();
     _shaking?.cancel();
+    settings.removeListener(_applySettings);
     for (final s in _subs) {
       s.cancel();
     }

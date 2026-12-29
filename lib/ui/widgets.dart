@@ -300,6 +300,50 @@ class NextInSeriesButton extends StatelessWidget {
   );
 }
 
+/// After a jump, the way back to where the listener was.
+class ReturnButton extends StatelessWidget {
+  const ReturnButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    final place = player.returnTo;
+    if (place == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: AppColors.raised,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          children: [
+            Expanded(
+              child: TextButton.icon(
+                onPressed: () => player.goBackTo(place),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  alignment: Alignment.centerLeft,
+                ),
+                icon: const Icon(Icons.undo_rounded),
+                label: Text(
+                  'Back to where you were, ${formatClock(place)}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Stay here',
+              onPressed: player.dismissReturn,
+              icon: const Icon(Icons.close_rounded, size: 20),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class BookGrid extends StatelessWidget {
   const BookGrid(this.books, {super.key});
   final List<Book> books;

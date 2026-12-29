@@ -164,6 +164,7 @@ class _Controls extends StatelessWidget {
             ),
           ),
         _NextBook(player: player),
+        const ReturnButton(),
         const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -303,6 +304,8 @@ class _ChapterSliderState extends State<_ChapterSlider> {
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
             ),
             child: Slider(
+              // A stray tap on the bar must not move the book.
+              allowedInteraction: SliderInteraction.slideThumb,
               value: at,
               max: length,
               semanticFormatterCallback: (v) =>
@@ -689,10 +692,27 @@ class _BookmarksSheet extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: marks.isEmpty
+            child: marks.isEmpty && player.places.isEmpty
                 ? const EmptyNote('No bookmarks in this book yet.')
                 : ListView(
                     children: [
+                      for (final p in player.places.reversed)
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                          ),
+                          leading: const Icon(Icons.undo_rounded),
+                          title: const Text('Before a jump'),
+                          subtitle: Text(
+                            '${formatClock(p)}, ${book.chapters[book.chapterIndexAt(p)].title}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () {
+                            player.goBackTo(p);
+                            Navigator.of(context).pop();
+                          },
+                        ),
                       for (final m in marks)
                         ListTile(
                           contentPadding: const EdgeInsets.only(

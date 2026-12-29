@@ -9,6 +9,7 @@ import 'app.dart';
 import 'data/settings.dart';
 import 'data/transfers.dart';
 import 'phone/phone_bridge.dart';
+import 'phone/pocket_guard.dart';
 import 'phone/home_widget.dart';
 import 'player/audio_engine.dart';
 import 'player/shake.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
   }
   HomeWidgetUpdater(model, widget).start();
   if (Platform.isIOS) PhoneBridge(model).start();
+  PocketGuard(model).start();
   // Now a button on the lock screen or widget can start the last book.
   model.engine.remote.markReady();
   runApp(AudiobooksApp(model: model));

@@ -58,6 +58,9 @@ abstract class AudioEngine {
   Future<void> setVolume(double volume);
   Future<void> stop();
 
+  /// Whether the bar on the lock screen can be dragged.
+  void allowRemoteSeek(bool allow);
+
   /// Shows what is playing on the lock screen.
   void describe({
     required String id,
@@ -150,6 +153,14 @@ class JustAudioEngine implements AudioEngine {
   final _states = StreamController<EngineState>.broadcast();
   List<double> _starts = const [0];
   bool _starting = false;
+  bool _remoteSeek = false;
+
+  @override
+  void allowRemoteSeek(bool allow) {
+    if (allow == _remoteSeek) return;
+    _remoteSeek = allow;
+    _broadcast();
+  }
 
   @override
   RemoteCommands get remote => _handler.remote;
@@ -257,7 +268,7 @@ class JustAudioEngine implements AudioEngine {
           playing || _starting ? svc.MediaControl.pause : svc.MediaControl.play,
           svc.MediaControl.fastForward,
         ],
-        systemActions: const {svc.MediaAction.seek},
+        systemActions: {if (_remoteSeek) svc.MediaAction.seek},
         androidCompactActionIndices: const [0, 1, 2],
         processingState: switch (s) {
           ProcessingState.idle when _starting =>

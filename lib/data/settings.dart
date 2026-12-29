@@ -56,6 +56,26 @@ class Settings extends ChangeNotifier {
   void setSkipBack(int v) => _set(() => _prefs.setInt('skipBack', v));
   void setSkipForward(int v) => _set(() => _prefs.setInt('skipForward', v));
 
+  /// Whether the screen goes off while the phone is covered.
+  bool get pocketGuard => _prefs.getBool('pocketGuard') ?? true;
+
+  /// Whether the bar on the lock screen can be dragged.
+  bool get lockScreenSeek => _prefs.getBool('lockScreenSeek') ?? false;
+  void setPocketGuard(bool v) => _set(() => _prefs.setBool('pocketGuard', v));
+  void setLockScreenSeek(bool v) =>
+      _set(() => _prefs.setBool('lockScreenSeek', v));
+
+  /// Where the listener was before jumping around in the open book.
+  List<double> placesOf(String bookId) {
+    final s = _prefs.getStringList('places');
+    return s == null || s.isEmpty || s.first != bookId
+        ? []
+        : [for (final p in s.skip(1)) ?double.tryParse(p)];
+  }
+
+  void setPlaces(String bookId, List<double> places) =>
+      _prefs.setStringList('places', [bookId, for (final p in places) '$p']);
+
   void setRewind(RewindAfterPause v) =>
       _set(() => _prefs.setString('rewind', v.name));
   void setSleepFade(bool v) => _set(() => _prefs.setBool('sleepFade', v));
@@ -70,7 +90,7 @@ class Settings extends ChangeNotifier {
   Map<String, dynamic> get device => {
     'deviceId': _prefs.getString('deviceId'),
     'clientName': 'Audiobooks app',
-    'clientVersion': '0.3.0',
+    'clientVersion': '0.4.0',
     'manufacturer': '',
     'model': Platform.isIOS
         ? 'iPhone'

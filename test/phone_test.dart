@@ -4,7 +4,9 @@ import 'package:audiobooks_app/app.dart';
 import 'package:audiobooks_app/data/settings.dart';
 import 'package:audiobooks_app/phone/home_widget.dart';
 import 'package:audiobooks_app/phone/phone_bridge.dart';
+import 'package:audiobooks_app/phone/pocket_guard.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,6 +95,23 @@ void main() {
     await model.signOut();
     await pumpEventQueue();
     expect(board.values['title'], isNull);
+  });
+
+  test('the pocket guard is on only while a book is open', () async {
+    const channel = MethodChannel('com.danopat.audiobooks_app/pocket');
+    final sent = <Object?>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (c) async {
+          sent.add(c.arguments);
+          return null;
+        });
+    final guard = PocketGuard(model)..start();
+    await engine.remote.play!();
+    guard.didChangeAppLifecycleState(AppLifecycleState.paused);
+    guard.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    model.settings.setPocketGuard(false);
+    await pumpEventQueue();
+    expect(sent, [false, true, false, true, false]);
   });
 
   test('the car gets its lists and can play', () async {

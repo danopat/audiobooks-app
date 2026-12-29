@@ -162,6 +162,19 @@ class _ProfilePageState extends State<ProfilePage> {
                 style: text.bodySmall?.copyWith(color: AppColors.muted),
               ),
             ),
+            const _Section('Accidental touches'),
+            _Switch(
+              'Screen off in a pocket',
+              'While a book is open, the screen goes dark when something covers the top of the phone.',
+              settings.pocketGuard,
+              settings.setPocketGuard,
+            ),
+            _Switch(
+              'Drag the bar on the lock screen',
+              'Off, so the lock screen shows your progress but a touch there can only play, pause or skip a few seconds.',
+              settings.lockScreenSeek,
+              settings.setLockScreenSeek,
+            ),
             const _Section('Books'),
             if (store.libraries.length > 1)
               _Choice(
@@ -221,6 +234,22 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(gutter, 28, gutter, 4),
     child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+  );
+}
+
+class _Switch extends StatelessWidget {
+  const _Switch(this.title, this.detail, this.value, this.onChanged);
+  final String title;
+  final String detail;
+  final bool value;
+  final void Function(bool) onChanged;
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: gutter),
+    title: Text(title),
+    subtitle: Text(detail, style: const TextStyle(color: AppColors.muted)),
+    value: value,
+    onChanged: onChanged,
   );
 }
 

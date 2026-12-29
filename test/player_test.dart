@@ -226,6 +226,52 @@ void main() {
     );
   });
 
+  test('a run of stray presses leaves one way back', () async {
+    await player.open(book); // at 1280
+    await player.forward();
+    expect(player.returnTo, isNull); // half a minute is no jump
+    now = now.add(const Duration(seconds: 50));
+    await player.goToChapter(2);
+    await player.seek(3500);
+    expect(player.returnTo, 1280);
+    expect(player.places, [1280]);
+    await player.goBackTo(1280);
+    expect(engine.position, 1280);
+    expect(player.returnTo, isNull);
+    expect(player.places, isEmpty);
+  });
+
+  test('the way back lasts, also after opening the book again', () async {
+    await player.open(book);
+    await player.goToChapter(0);
+    listen(599);
+    expect(player.returnTo, 1280);
+    listen(2);
+    expect(player.returnTo, isNull);
+    expect(player.places, [1280]);
+    await player.close();
+    await player.open(book);
+    expect(player.places, [1280]);
+  });
+
+  test('starting at a chapter remembers the saved place', () async {
+    await player.library.refresh();
+    await player.open(book, at: 0);
+    expect(player.returnTo, 1300);
+  });
+
+  test('the lock screen bar moves nothing unless allowed', () async {
+    await player.open(book);
+    expect(engine.remoteSeek, isFalse);
+    await engine.remote.seek!(3000);
+    expect(engine.position, 1280);
+    settings.setLockScreenSeek(true);
+    expect(engine.remoteSeek, isTrue);
+    await engine.remote.seek!(3000);
+    expect(engine.position, 3000);
+    expect(player.returnTo, 1280);
+  });
+
   test('sleeps after a time', () async {
     await player.open(book);
     player.sleepIn(const Duration(seconds: 10));

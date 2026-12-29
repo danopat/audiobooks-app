@@ -17,6 +17,14 @@ import background_downloader
     GeneratedPluginRegistrant.register(with: engine)
     let bridge = PhoneBridge(messenger: engine.binaryMessenger)
     self.bridge = bridge
+    let pocket = FlutterMethodChannel(
+      name: "com.danopat.audiobooks_app/pocket", binaryMessenger: engine.binaryMessenger)
+    pocket.setMethodCallHandler { call, result in
+      guard call.method == "guard" else { return result(FlutterMethodNotImplemented) }
+      // iOS turns the screen off by itself while the phone is covered.
+      UIDevice.current.isProximityMonitoringEnabled = call.arguments as? Bool ?? false
+      result(nil)
+    }
     PlaybackToggle.run = { await bridge.toggle() }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

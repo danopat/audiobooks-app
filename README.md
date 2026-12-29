@@ -7,6 +7,8 @@ An app for Android and iPhone to listen to audiobooks from your own
 - **Player** with chapters, speed for each book, bookmarks, and lock screen and
   headphone controls. Goes back a little after a pause, further after a longer
   one.
+- **Safe in a pocket.** The screen goes dark when covered, stray taps on the
+  progress bar do nothing, and after a jump one tap goes back.
 - **Sleep timer** for minutes or the end of a chapter. It fades out, and a
   shake gives more time.
 - **Series and authors** have their own pages, with the next book one tap away.
