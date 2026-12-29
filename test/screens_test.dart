@@ -227,6 +227,11 @@ void main() {
     await settle(t);
     expect(find.text('25h 00m'), findsOneWidget);
     await picture(t, '9-settings');
+    await t.scrollUntilVisible(
+      find.text('Privacy policy'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await finish(t, model);
   });
 
@@ -341,6 +346,7 @@ void main() {
     await t.tap(find.text('Sign in'));
     await t.pump();
     expect(find.textContaining('Fill in'), findsOneWidget);
+    expect(find.text('Privacy policy'), findsOneWidget);
     await picture(t, 'login');
   });
 }
