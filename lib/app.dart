@@ -70,8 +70,10 @@ class AppModel extends ChangeNotifier {
     required this.vault,
     required this.dir,
     required this.transfers,
+    this.shakes,
     this.httpClient,
   });
+  final Stream<void> Function()? shakes;
   final http.Client? httpClient;
   final Transfers transfers;
   final AudioEngine engine;
@@ -134,6 +136,7 @@ class AppModel extends ChangeNotifier {
         downloads: downloads,
         sync: sync,
         settings: settings,
+        shakes: shakes,
       ),
     );
     // Listening from the last trip offline goes up before fresh progress

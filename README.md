@@ -4,8 +4,15 @@ An app for Android and iPhone to listen to audiobooks from your own
 [Audiobookshelf](https://github.com/audiobookshelf/audiobookshelf) server.
 
 - **Resume first.** The app opens on your current book, one tap from playing.
-- **Player** with chapters, speed for each book, sleep timer (minutes or end of
-  chapter), bookmarks, and lock screen and headphone controls.
+- **Player** with chapters, speed for each book, bookmarks, and lock screen and
+  headphone controls. Goes back a little after a pause, further after a longer
+  one.
+- **Sleep timer** for minutes or the end of a chapter. It fades out, and a
+  shake gives more time.
+- **Series and authors** have their own pages, with the next book one tap away.
+- **Home screen widget** that resumes your book without opening the app.
+- **CarPlay** code is included, but needs Apple's approval: see
+  [docs/iphone.md](docs/iphone.md).
 - **Library** by book, series or author, with search as you type.
 - **Offline.** Download books, also while the app is in the background or
   closed. Listening done without a connection is sent to the server later.
@@ -32,6 +39,7 @@ The release build is signed with a debug key until a signing key is set up.
 | `lib/api` | Audiobookshelf client and data types |
 | `lib/data` | Library cache, progress sync, downloads, settings |
 | `lib/player` | Playback, sleep timer, lock screen controls |
+| `lib/phone` | Home screen widget and CarPlay |
 | `lib/ui` | Screens and theme |
 
 ## Tests

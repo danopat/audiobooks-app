@@ -235,6 +235,75 @@ void main() {
     await finish(t, model);
   });
 
+  testWidgets('a series, its author and the next book', (t) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    server.books.addAll([
+      for (final (i, title) in const [
+        'A Study in Scarlet',
+        'The Sign of the Four',
+        'The Adventures',
+      ].indexed)
+        bookJson(
+          title,
+          author: 'A. Conan Doyle',
+          series: 'Sherlock Holmes #${i + 1}',
+          hours: 5,
+          details: true,
+        ),
+    ]);
+    server.progress.add({
+      'libraryItemId': 'a-study-in-scarlet',
+      'currentTime': 0,
+      'duration': 18000,
+      'isFinished': true,
+      'lastUpdate': now,
+    });
+    final model = await start(t);
+    await settle(t);
+    await t.scrollUntilVisible(
+      find.text('Next in your series'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('The Sign of the Four'), findsWidgets);
+    await t.tap(find.text('Library'));
+    await settle(t);
+    await t.tap(find.text('Series'));
+    await settle(t);
+    await t.tap(find.text('Sherlock Holmes'));
+    await settle(t);
+    expect(find.text('4 books, 25h 00m, 1 finished'), findsOneWidget);
+    expect(find.text('Book 1, Finished'), findsOneWidget);
+    expect(find.text('Book 5, 10h 00m'), findsOneWidget);
+    await picture(t, 'series');
+    await t.tap(find.text('A Study in Scarlet').last);
+    await settle(t);
+    expect(find.text('Next: The Sign of the Four'), findsOneWidget);
+    await picture(t, 'finished-book');
+    await t.tap(find.text('A. Conan Doyle').last);
+    await settle(t);
+    expect(find.text('Sherlock Holmes'), findsOneWidget);
+    await picture(t, 'author');
+    await t.tap(find.byType(BackButton));
+    await settle(t);
+    await t.tap(find.byType(BackButton));
+    await settle(t);
+    await t.tap(find.text('Start The Sign of the Four'));
+    await settle(t);
+    expect(model.session!.player.book!.title, 'The Sign of the Four');
+    engine.moveTo(18000);
+    engine.complete();
+    await settle(t);
+    await t.tap(find.textContaining('left in chapter'));
+    await settle(t);
+    expect(find.text('Next: The Adventures'), findsOneWidget);
+    await picture(t, 'book-finished');
+    await t.tap(find.text('Next: The Adventures'));
+    await settle(t);
+    expect(model.session!.player.book!.title, 'The Adventures');
+    await finish(t, model);
+  });
+
   testWidgets('landscape player', (t) async {
     final model = await start(t, size: const Size(844, 390));
     await settle(t);

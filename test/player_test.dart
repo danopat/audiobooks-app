@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audiobooks_app/api/abs_client.dart';
@@ -8,6 +9,7 @@ import 'package:audiobooks_app/data/library_store.dart';
 import 'package:audiobooks_app/data/progress_sync.dart';
 import 'package:audiobooks_app/data/settings.dart';
 import 'package:audiobooks_app/player/player_controller.dart';
+import 'package:audiobooks_app/player/shake.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +24,8 @@ void main() {
   late Downloads downloads;
   late FakeTransfers transfers;
   late ProgressSync sync;
+  late Settings settings;
+  late StreamController<void> shakes;
   var now = DateTime(2026, 12, 29, 20);
 
   // Three chapters of 1200 seconds over two files.
@@ -49,13 +53,16 @@ void main() {
     downloads = Downloads(client, store, transfers, dir);
     await downloads.load();
     sync = ProgressSync(client, store, now: () => now);
+    settings = Settings(await SharedPreferences.getInstance());
+    shakes = StreamController<void>.broadcast(sync: true);
     player = PlayerController(
       engine: engine,
       client: client,
       library: LibraryStore(client, store),
       downloads: downloads,
       sync: sync,
-      settings: Settings(await SharedPreferences.getInstance()),
+      settings: settings,
+      shakes: () => shakes.stream,
       now: () => now,
     );
   });
@@ -80,7 +87,7 @@ void main() {
     'resumes where the server left off and streams without a token',
     () async {
       await player.open(book);
-      expect(engine.position, 1300);
+      expect(engine.position, 1280); // 20 seconds back after an hour
       expect(engine.playing, isTrue);
       expect(player.chapterIndex, 1);
       expect(
@@ -96,7 +103,7 @@ void main() {
     await player.pause();
     await sync.flush();
     final s = server.sessions.values.single;
-    expect(s['currentTime'], 1320);
+    expect(s['currentTime'], 1300);
     expect(s['timeListening'], closeTo(20, .01));
   });
 
@@ -124,6 +131,98 @@ void main() {
     now = now.add(const Duration(hours: 2));
     await player.play();
     expect(engine.position, 1200);
+  });
+
+  test('rewinding can be turned up or off', () async {
+    settings.setRewind(RewindAfterPause.off);
+    await player.open(book);
+    expect(engine.position, 1300);
+    settings.setRewind(RewindAfterPause.more);
+    await player.pause();
+    now = now.add(const Duration(minutes: 6));
+    await player.play();
+    expect(engine.position, 1280);
+  });
+
+  test('play with nothing open resumes the last book', () async {
+    await player.library.refresh();
+    await engine.remote.play!();
+    expect(player.book!.id, 'dracula');
+    expect(engine.playing, isTrue);
+  });
+
+  test('the sound fades before the timer stops, and comes back', () async {
+    await player.open(book);
+    player.sleepIn(const Duration(seconds: 60));
+    listen(30);
+    expect(engine.volume, 1);
+    listen(15);
+    expect(engine.volume, closeTo(.5, .01));
+    listen(15);
+    await pumpEventQueue();
+    expect(player.playing, isFalse);
+    expect(engine.volume, 1);
+    final stoppedAt = engine.position;
+    // Goes back over what faded out, even right away.
+    await player.play();
+    expect(engine.position, stoppedAt - 45);
+    expect(engine.volume, 1);
+  });
+
+  test('a shake starts the timer again, only near its end', () async {
+    await player.open(book);
+    player.sleepIn(const Duration(seconds: 60));
+    listen(10);
+    expect(shakes.hasListener, isFalse);
+    listen(30);
+    expect(shakes.hasListener, isTrue);
+    shakes.add(null);
+    expect(engine.volume, 1);
+    expect(shakes.hasListener, isFalse);
+    listen(59);
+    expect(player.playing, isTrue);
+    listen(1);
+    expect(player.playing, isFalse);
+  });
+
+  test('a shake at the end of a chapter allows one more', () async {
+    await player.open(book);
+    player.sleepAtChapterEnd(); // at 2400
+    engine.moveTo(2385);
+    listen(1);
+    shakes.add(null);
+    expect((player.sleep! as SleepAtPosition).position, 3600);
+    await player.goToChapter(1);
+    expect((player.sleep! as SleepAtPosition).position, 2400);
+  });
+
+  test('a timer that ran out during a pause does not stop playback', () async {
+    await player.open(book);
+    player.sleepIn(const Duration(minutes: 10));
+    await player.pause();
+    now = now.add(const Duration(minutes: 20));
+    await player.play();
+    listen(3);
+    expect(player.playing, isTrue);
+    expect(player.sleep, isNull);
+  });
+
+  test('only repeated hard movement is a shake', () {
+    final d = ShakeDetector();
+    final t = DateTime(2026);
+    DateTime ms(int m) => t.add(Duration(milliseconds: m));
+    expect(
+      [d.add(20, ms(0)), d.add(20, ms(20)), d.add(20, ms(40))],
+      [false, false, false],
+    );
+    expect(
+      [d.add(20, ms(300)), d.add(4, ms(450)), d.add(20, ms(600))],
+      [false, false, true],
+    );
+    expect(
+      [d.add(20, ms(5000)), d.add(20, ms(7000)), d.add(20, ms(9000))],
+      [false, false, false],
+    );
   });
 
   test('sleeps after a time', () async {

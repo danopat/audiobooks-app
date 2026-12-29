@@ -163,6 +163,7 @@ class _Controls extends StatelessWidget {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
+        _NextBook(player: player),
         const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -240,6 +241,28 @@ class _Controls extends StatelessWidget {
     useSafeArea: true,
     builder: (_) => child,
   );
+}
+
+/// At the end of a book, the next one in its series.
+class _NextBook extends StatelessWidget {
+  const _NextBook({required this.player});
+  final PlayerController player;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final book = player.book!;
+    if (player.playing || player.position.value < book.duration - 1) {
+      return const SizedBox.shrink();
+    }
+    final next = store.after(store.byId(book.id) ?? book);
+    return next == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: NextInSeriesButton(next),
+          );
+  }
 }
 
 /// Moves within the chapter, where a thumb can land on the right sentence.
@@ -511,6 +534,7 @@ class _SleepSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerController>();
+    final settings = context.watch<Settings>();
     void done(VoidCallback f) {
       f();
       Navigator.of(context).pop();
@@ -533,11 +557,40 @@ class _SleepSheet extends StatelessWidget {
               ),
             if (player.sleep != null)
               _tile('Turn off the timer', () => done(player.cancelSleep)),
+            const Divider(height: 17, color: AppColors.track),
+            _switch(
+              'Fade out before stopping',
+              null,
+              settings.sleepFade,
+              settings.setSleepFade,
+            ),
+            _switch(
+              'Shake for more time',
+              'In the last ${PlayerController.sleepWarning} seconds, shake the phone to start the timer again.',
+              settings.sleepShake,
+              settings.setSleepShake,
+            ),
+            const SizedBox(height: 12),
           ],
         ),
       ),
     );
   }
+
+  Widget _switch(
+    String label,
+    String? detail,
+    bool value,
+    void Function(bool) onChanged,
+  ) => SwitchListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+    title: Text(label),
+    subtitle: detail == null
+        ? null
+        : Text(detail, style: const TextStyle(color: AppColors.muted)),
+    value: value,
+    onChanged: onChanged,
+  );
 
   Widget _tile(String label, VoidCallback onTap) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 24),

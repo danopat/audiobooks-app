@@ -6,6 +6,7 @@ import '../app.dart';
 import '../data/downloads.dart';
 import '../data/library_store.dart';
 import '../data/settings.dart';
+import '../player/player_controller.dart';
 import 'format.dart';
 import 'theme.dart';
 
@@ -21,6 +22,16 @@ class _ProfilePageState extends State<ProfilePage> {
       .stats();
 
   static double _n(Object? v) => v is num ? v.toDouble() : 0;
+
+  static String _rewindNote(RewindAfterPause r) {
+    if (r == RewindAfterPause.off)
+      return 'Books resume exactly where you stopped.';
+    String after(Duration d) =>
+        '${(rewindAfterPause(d) * r.factor).round()} seconds';
+    return 'Goes back ${after(const Duration(minutes: 5))} after five minutes, '
+        '${after(const Duration(hours: 1))} after an hour and '
+        '${after(const Duration(days: 1))} after a day.';
+  }
 
   /// Listening in the last seven days, today included.
   static double _week(Map<String, dynamic> stats) {
@@ -136,6 +147,19 @@ class _ProfilePageState extends State<ProfilePage> {
                   s: formatSpeed(s),
               },
               onChanged: settings.setDefaultSpeed,
+            ),
+            _Choice(
+              title: 'Rewind after a pause',
+              value: settings.rewind,
+              options: {for (final r in RewindAfterPause.values) r: r.label},
+              onChanged: settings.setRewind,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
+              child: Text(
+                _rewindNote(settings.rewind),
+                style: text.bodySmall?.copyWith(color: AppColors.muted),
+              ),
             ),
             const _Section('Books'),
             if (store.libraries.length > 1)

@@ -219,9 +219,20 @@ String bookStatus(LibraryStore store, Book b) {
 }
 
 class BookRow extends StatelessWidget {
-  const BookRow(this.book, {super.key, this.showAuthor = false});
+  const BookRow(this.book, {super.key, this.showAuthor = false, this.number});
   final Book book;
+
+  /// Its place in the series being shown.
+  final String? number;
   final bool showAuthor;
+
+  String _status(LibraryStore store) {
+    final status = bookStatus(store, book);
+    // In a series the author is already known; the length says more.
+    return number != null && status == book.author
+        ? formatLength(book.duration)
+        : status;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -247,7 +258,10 @@ class BookRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    showAuthor ? book.author : bookStatus(store, book),
+                    [
+                      if (number != null) 'Book $number',
+                      showAuthor ? book.author : _status(store),
+                    ].join(', '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall
@@ -267,6 +281,23 @@ class BookRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The button that leads from a finished book to the next in its series.
+class NextInSeriesButton extends StatelessWidget {
+  const NextInSeriesButton(this.next, {super.key});
+  final Book next;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: () => context.read<PlayerController>().open(next),
+    icon: const Icon(Icons.skip_next_rounded),
+    label: Text(
+      'Next: ${next.title}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
 }
 
 class BookGrid extends StatelessWidget {

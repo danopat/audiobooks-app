@@ -94,6 +94,16 @@ class Book {
   final List<Chapter> chapters;
   final List<Track> tracks;
 
+  /// The book's number in a series as the server has it, such as "2" or "2.5".
+  String? numberIn(String name) {
+    for (final s in series) {
+      if (parseSeries(s).$1 == name && s != name) {
+        return s.substring(name.length + 2);
+      }
+    }
+    return null;
+  }
+
   bool get hasDetails => tracks.isNotEmpty;
 
   factory Book.fromJson(Map<String, dynamic> j) {
@@ -187,6 +197,33 @@ class Book {
 (String, double?) parseSeries(String s) {
   final m = RegExp(r'^(.*) #([\d.]+)$').firstMatch(s);
   return m == null ? (s, null) : (m[1]!, double.tryParse(m[2]!));
+}
+
+/// Books by series name, each in reading order.
+Map<String, List<Book>> groupBySeries(List<Book> books) {
+  final groups = <String, List<(double, Book)>>{};
+  for (final b in books) {
+    for (final s in b.series) {
+      final (name, number) = parseSeries(s);
+      (groups[name] ??= []).add((number ?? double.infinity, b));
+    }
+  }
+  return {
+    for (final MapEntry(:key, :value) in groups.entries)
+      key: [
+        for (final (_, b) in value..sort((a, b) => a.$1.compareTo(b.$1))) b,
+      ],
+  };
+}
+
+Map<String, List<Book>> groupByAuthor(List<Book> books) {
+  final groups = <String, List<Book>>{};
+  for (final b in books) {
+    for (final a in b.author.split(', ')) {
+      if (a.isNotEmpty) (groups[a] ??= []).add(b);
+    }
+  }
+  return groups;
 }
 
 class Progress {

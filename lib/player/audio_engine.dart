@@ -21,6 +21,14 @@ class EngineState {
 
 /// What the lock screen, headphones and car can ask for.
 class RemoteCommands {
+  final _ready = Completer<void>();
+
+  /// Done once the app has started, signed in or not.
+  Future<void> get ready => _ready.future;
+  void markReady() {
+    if (!_ready.isCompleted) _ready.complete();
+  }
+
   Future<void> Function()? play;
   Future<void> Function()? pause;
   Future<void> Function()? back;
@@ -45,6 +53,9 @@ abstract class AudioEngine {
   Future<void> pause();
   Future<void> seek(double position);
   Future<void> setSpeed(double speed);
+
+  /// From 0 to 1, on top of the phone's own volume.
+  Future<void> setVolume(double volume);
   Future<void> stop();
 
   /// Shows what is playing on the lock screen.
@@ -63,8 +74,21 @@ abstract class AudioEngine {
 class _RemoteHandler extends svc.BaseAudioHandler {
   final remote = RemoteCommands();
 
+  /// Shows playback as on while a book is being opened. Android only lets an
+  /// app that was closed keep running if it says so within seconds.
+  void Function(bool)? onStarting;
+
   @override
-  Future<void> play() async => remote.play?.call();
+  Future<void> play() async {
+    onStarting?.call(true);
+    try {
+      await remote.ready;
+      await remote.play?.call();
+    } finally {
+      onStarting?.call(false);
+    }
+  }
+
   @override
   Future<void> pause() async => remote.pause?.call();
   @override
@@ -98,6 +122,10 @@ class JustAudioEngine implements AudioEngine {
     );
     _player.playingStream.listen((_) => _broadcast());
     _player.speedStream.listen((_) => _broadcast());
+    _handler.onStarting = (on) {
+      _starting = on;
+      _broadcast();
+    };
   }
 
   static Future<JustAudioEngine> start() async {
@@ -121,6 +149,7 @@ class JustAudioEngine implements AudioEngine {
   final _player = AudioPlayer();
   final _states = StreamController<EngineState>.broadcast();
   List<double> _starts = const [0];
+  bool _starting = false;
 
   @override
   RemoteCommands get remote => _handler.remote;
@@ -187,6 +216,8 @@ class JustAudioEngine implements AudioEngine {
 
   @override
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
 
   @override
   void describe({
@@ -223,19 +254,21 @@ class JustAudioEngine implements AudioEngine {
       svc.PlaybackState(
         controls: [
           svc.MediaControl.rewind,
-          playing ? svc.MediaControl.pause : svc.MediaControl.play,
+          playing || _starting ? svc.MediaControl.pause : svc.MediaControl.play,
           svc.MediaControl.fastForward,
         ],
         systemActions: const {svc.MediaAction.seek},
         androidCompactActionIndices: const [0, 1, 2],
         processingState: switch (s) {
+          ProcessingState.idle when _starting =>
+            svc.AudioProcessingState.loading,
           ProcessingState.idle => svc.AudioProcessingState.idle,
           ProcessingState.loading => svc.AudioProcessingState.loading,
           ProcessingState.buffering => svc.AudioProcessingState.buffering,
           ProcessingState.ready => svc.AudioProcessingState.ready,
           ProcessingState.completed => svc.AudioProcessingState.completed,
         },
-        playing: playing,
+        playing: playing || _starting,
         updatePosition: _d(position),
         speed: _player.speed,
       ),

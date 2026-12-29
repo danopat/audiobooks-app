@@ -3,11 +3,21 @@ import UIKit
 import background_downloader
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate {
+  /// The app's one engine. It starts with the app rather than with the first
+  /// screen, because CarPlay and the widget can start the app without one.
+  lazy var engine = FlutterEngine(name: "main")
+  private(set) var bridge: PhoneBridge?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    engine.run()
+    GeneratedPluginRegistrant.register(with: engine)
+    let bridge = PhoneBridge(messenger: engine.binaryMessenger)
+    self.bridge = bridge
+    PlaybackToggle.run = { await bridge.toggle() }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -25,9 +35,5 @@ import background_downloader
     super.application(
       application, handleEventsForBackgroundURLSession: identifier,
       completionHandler: completionHandler)
-  }
-
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
   }
 }

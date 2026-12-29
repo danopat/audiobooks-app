@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -11,7 +12,9 @@ import '../data/settings.dart';
 import 'audio_engine.dart';
 
 /// Seconds to go back when resuming, so the listener finds the thread again.
-double rewindAfterPause(Duration pause) => pause.inMinutes >= 60
+double rewindAfterPause(Duration pause) => pause.inHours >= 24
+    ? 30
+    : pause.inMinutes >= 60
     ? 20
     : pause.inMinutes >= 5
     ? 10
@@ -24,8 +27,11 @@ sealed class SleepTimer {
 }
 
 class SleepAt extends SleepTimer {
-  const SleepAt(this.time);
+  const SleepAt(this.time, this.length);
   final DateTime time;
+
+  /// What was asked for, which a shake gives again.
+  final Duration length;
 }
 
 class SleepAtPosition extends SleepTimer {
@@ -43,6 +49,7 @@ class PlayerController extends ChangeNotifier {
     required this.downloads,
     required this.sync,
     required this.settings,
+    this._shakes,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
     engine.remote
@@ -65,6 +72,7 @@ class PlayerController extends ChangeNotifier {
   final Downloads downloads;
   final ProgressSync sync;
   final Settings settings;
+  final Stream<void> Function()? _shakes;
   final DateTime Function() _now;
   late final List<StreamSubscription<dynamic>> _subs;
   late final Timer _ticker;
@@ -77,6 +85,15 @@ class PlayerController extends ChangeNotifier {
   SleepTimer? sleep;
   int chapterIndex = 0;
   final position = ValueNotifier<double>(0);
+
+  /// How long before the end the sleep timer starts turning the sound down,
+  /// and a shake gives more time.
+  static const sleepWarning = 30;
+  StreamSubscription<void>? _shaking;
+  double _volume = 1;
+
+  /// Whether the timer stopped playback, so the listener may have dozed off.
+  bool _slept = false;
 
   DateTime? _pausedAt;
   DateTime? _streamOpenedAt;
@@ -121,7 +138,8 @@ class PlayerController extends ChangeNotifier {
     playing = false;
     loading = true;
     error = null;
-    sleep = null;
+    _clearSleep();
+    _slept = false;
     _retries = 0;
     position.value = library.progressOf(b.id)?.currentTime ?? 0;
     chapterIndex = b.chapterIndexAt(position.value);
@@ -134,7 +152,18 @@ class PlayerController extends ChangeNotifier {
       if (full.tracks.isEmpty) {
         throw ApiException(0, 'This book has no audio files.');
       }
-      final start = at ?? await library.resumePosition(full);
+      var start = at;
+      if (start == null) {
+        start = await library.resumePosition(full);
+        final last = library.progressOf(full.id)?.lastUpdate;
+        if (last != null) {
+          start = _rewound(
+            full,
+            start,
+            _now().difference(DateTime.fromMillisecondsSinceEpoch(last)),
+          );
+        }
+      }
       if (id != _loadId) return;
       book = full;
       position.value = start;
@@ -184,9 +213,13 @@ class PlayerController extends ChangeNotifier {
   };
 
   Future<void> play() async {
-    final b = book;
+    // With nothing open yet, as from the widget: the last book.
+    final b = book ?? library.inProgress.firstOrNull;
     if (b == null || loading) return;
     if (!_opened) return open(b);
+    final s = sleep;
+    // A timer that ran out during a pause has done its work.
+    if (s is SleepAt && !_now().isBefore(s.time)) _clearSleep();
     _wantsPlay = true;
     // The server closes streams that are idle for a day and a half.
     final opened = _streamOpenedAt;
@@ -202,14 +235,9 @@ class PlayerController extends ChangeNotifier {
         if (book?.id != b.id || !_wantsPlay) return;
         if ((latest - from).abs() > 5) from = latest;
       }
-      final back = rewindAfterPause(pause) * speed;
-      final floor = b.chapters.isEmpty
-          ? 0.0
-          : b.chapters[b.chapterIndexAt(from)].start;
-      if (back > 0 && from > floor) {
-        from = (from - back).clamp(floor, from).toDouble();
-      }
+      from = _rewound(b, from, pause);
     }
+    _slept = false;
     if (from >= b.duration - 1) from = 0;
     if (stale || _needsReload) {
       loading = true;
@@ -231,6 +259,21 @@ class PlayerController extends ChangeNotifier {
     _pausedAt = null;
     _lastTick = _now();
     await engine.play();
+  }
+
+  /// [from], moved back to pick up the thread, but not out of its chapter.
+  double _rewound(Book b, double from, Duration pause) {
+    // Go back over the part that faded out, and a bit more.
+    final seconds = _slept
+        ? max(rewindAfterPause(pause), sleepWarning * 1.5)
+        : rewindAfterPause(pause);
+    final back = seconds * settings.rewind.factor * settings.speedOf(b.id);
+    final floor = b.chapters.isEmpty
+        ? 0.0
+        : b.chapters[b.chapterIndexAt(from)].start;
+    return back > 0 && from > floor
+        ? (from - back).clamp(floor, from).toDouble()
+        : from;
   }
 
   Future<void> pause() async {
@@ -271,20 +314,81 @@ class PlayerController extends ChangeNotifier {
   }
 
   void sleepIn(Duration d) {
-    sleep = SleepAt(_now().add(d));
+    _clearSleep();
+    sleep = SleepAt(_now().add(d), d);
     notifyListeners();
   }
 
   void sleepAtChapterEnd() {
     final c = chapter;
     if (c == null) return;
+    _clearSleep();
     sleep = SleepAtPosition(c.end);
     notifyListeners();
   }
 
   void cancelSleep() {
-    sleep = null;
+    _clearSleep();
     notifyListeners();
+  }
+
+  /// The timer again from the start, or another chapter.
+  void extendSleep() {
+    switch (sleep) {
+      case SleepAt(:final length):
+        sleepIn(length);
+      case SleepAtPosition(:final position):
+        final next = book?.chapters
+            .where((c) => c.end > position + .5)
+            .firstOrNull;
+        _clearSleep();
+        // After the last chapter the book ends by itself.
+        if (next != null) sleep = SleepAtPosition(next.end);
+        notifyListeners();
+      case null:
+    }
+  }
+
+  void _clearSleep() {
+    sleep = null;
+    unawaited(_shaking?.cancel());
+    _shaking = null;
+    _setVolume(1);
+  }
+
+  void _setVolume(double v) {
+    if (v == _volume) return;
+    _volume = v;
+    unawaited(engine.setVolume(v));
+  }
+
+  /// Turns the sound down over the last seconds, and listens for a shake.
+  void _windDown() {
+    final double left;
+    switch (sleep) {
+      case SleepAt(:final time):
+        left = time.difference(_now()).inMilliseconds / 1000;
+      case SleepAtPosition(position: final end):
+        left = (end - position.value) / speed;
+      case null:
+        return;
+    }
+    if (left > sleepWarning) {
+      // Also reached after skipping back.
+      _setVolume(1);
+      unawaited(_shaking?.cancel());
+      _shaking = null;
+      return;
+    }
+    if (settings.sleepShake) {
+      _shaking ??= _shakes?.call().listen(
+        (_) => extendSleep(),
+        onError: (Object _) {}, // A phone without the sensor.
+      );
+    }
+    if (settings.sleepFade) {
+      _setVolume((left / sleepWarning).clamp(0, 1).toDouble());
+    }
   }
 
   void _onState(EngineState s) {
@@ -299,7 +403,7 @@ class PlayerController extends ChangeNotifier {
       if (s.completed && book != null) {
         position.value = book!.duration;
         _moved = true;
-        sleep = null;
+        _clearSleep();
         unawaited(engine.pause());
       }
       _recordIfMoved();
@@ -313,7 +417,9 @@ class PlayerController extends ChangeNotifier {
     if (p > _errorAt + 5) _retries = 0;
     final s = sleep;
     _setPosition(p);
-    if (s is SleepAtPosition && p >= s.position - .3) _sleepNow();
+    if (s is SleepAtPosition && p >= s.position - .3) {
+      unawaited(_sleepNow());
+    }
   }
 
   void _setPosition(double p) {
@@ -326,10 +432,13 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  void _sleepNow() {
+  Future<void> _sleepNow() async {
     sleep = null;
-    unawaited(pause());
+    _slept = true;
     notifyListeners();
+    await pause();
+    // Only now, or the last moment would be loud.
+    if (sleep == null) _clearSleep();
   }
 
   /// Runs each second: counts listening time and watches the sleep timer.
@@ -350,7 +459,11 @@ class PlayerController extends ChangeNotifier {
       unawaited(sync.flush());
     }
     final s = sleep;
-    if (s is SleepAt && !now.isBefore(s.time)) _sleepNow();
+    if (s is SleepAt && !now.isBefore(s.time)) {
+      unawaited(_sleepNow());
+    } else {
+      _windDown();
+    }
   }
 
   void _recordIfMoved() {
@@ -426,7 +539,7 @@ class PlayerController extends ChangeNotifier {
     book = null;
     _opened = false;
     playing = false;
-    sleep = null;
+    _clearSleep();
     error = null;
     notifyListeners();
   }
@@ -434,6 +547,7 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _ticker.cancel();
+    _shaking?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

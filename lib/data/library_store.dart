@@ -40,6 +40,42 @@ class LibraryStore extends ChangeNotifier {
       books.where((b) => !_progress.containsKey(b.id)).toList()
         ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
 
+  /// The books of a series, in reading order.
+  List<Book> inSeries(String name) => groupBySeries(books)[name] ?? const [];
+
+  /// The book to read after [book] in its series, if there is one.
+  Book? after(Book book) {
+    for (final s in book.series) {
+      final list = inSeries(parseSeries(s).$1);
+      final i = list.indexWhere((b) => b.id == book.id);
+      if (i >= 0 && i + 1 < list.length) return list[i + 1];
+    }
+    return null;
+  }
+
+  /// What follows the finished books, last finished first, leaving out books
+  /// already started.
+  List<Book> get nextUp {
+    final finished =
+        books.where((b) => _progress[b.id]?.isFinished ?? false).toList()..sort(
+          (a, b) => _progress[b.id]!.lastUpdate.compareTo(
+            _progress[a.id]!.lastUpdate,
+          ),
+        );
+    final groups = groupBySeries(books);
+    final next = <String, Book>{};
+    for (final f in finished) {
+      for (final s in f.series) {
+        final list = groups[parseSeries(s).$1]!;
+        final i = list.indexWhere((b) => b.id == f.id) + 1;
+        if (i < list.length && !_progress.containsKey(list[i].id)) {
+          next[list[i].id] = list[i];
+        }
+      }
+    }
+    return next.values.toList();
+  }
+
   Future<void> loadCached() async {
     final j = await _store.read('library');
     if (j is Map<String, dynamic>) {

@@ -5,6 +5,18 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+/// How far to go back when resuming after a pause.
+enum RewindAfterPause {
+  off('Off', 0),
+  little('A little', .5),
+  normal('Normal', 1),
+  more('More', 2);
+
+  const RewindAfterPause(this.label, this.factor);
+  final String label;
+  final double factor;
+}
+
 /// Choices kept on this device.
 class Settings extends ChangeNotifier {
   Settings(this._prefs) {
@@ -20,6 +32,13 @@ class Settings extends ChangeNotifier {
 
   int get skipBack => _prefs.getInt('skipBack') ?? 15;
   int get skipForward => _prefs.getInt('skipForward') ?? 30;
+  RewindAfterPause get rewind =>
+      RewindAfterPause.values.asNameMap()[_prefs.getString('rewind')] ??
+      RewindAfterPause.normal;
+
+  /// Whether the sleep timer turns the sound down before it stops.
+  bool get sleepFade => _prefs.getBool('sleepFade') ?? true;
+  bool get sleepShake => _prefs.getBool('sleepShake') ?? true;
   double get defaultSpeed => _prefs.getDouble('speed') ?? 1;
 
   /// A book keeps the speed it was last played at.
@@ -37,6 +56,11 @@ class Settings extends ChangeNotifier {
   void setSkipBack(int v) => _set(() => _prefs.setInt('skipBack', v));
   void setSkipForward(int v) => _set(() => _prefs.setInt('skipForward', v));
 
+  void setRewind(RewindAfterPause v) =>
+      _set(() => _prefs.setString('rewind', v.name));
+  void setSleepFade(bool v) => _set(() => _prefs.setBool('sleepFade', v));
+  void setSleepShake(bool v) => _set(() => _prefs.setBool('sleepShake', v));
+
   void _set(void Function() f) {
     f();
     notifyListeners();
@@ -46,7 +70,7 @@ class Settings extends ChangeNotifier {
   Map<String, dynamic> get device => {
     'deviceId': _prefs.getString('deviceId'),
     'clientName': 'Audiobooks app',
-    'clientVersion': '0.2.0',
+    'clientVersion': '0.3.0',
     'manufacturer': '',
     'model': Platform.isIOS
         ? 'iPhone'

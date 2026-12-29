@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../api/models.dart';
 import '../data/downloads.dart';
 import '../data/library_store.dart';
+import 'group_pages.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -183,7 +184,9 @@ class _LibraryPageState extends State<LibraryPage> {
             ),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => GroupPage(title: names[i], books: books),
+                builder: (_) => _view == _View.series
+                    ? SeriesPage(names[i])
+                    : AuthorPage(names[i]),
               ),
             ),
           );
@@ -191,65 +194,4 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     );
   }
-}
-
-/// Books by series name, each in reading order.
-Map<String, List<Book>> groupBySeries(List<Book> books) {
-  final groups = <String, List<(double, Book)>>{};
-  for (final b in books) {
-    for (final s in b.series) {
-      final (name, number) = parseSeries(s);
-      (groups[name] ??= []).add((number ?? double.infinity, b));
-    }
-  }
-  return {
-    for (final MapEntry(:key, :value) in groups.entries)
-      key: [
-        for (final (_, b) in value..sort((a, b) => a.$1.compareTo(b.$1))) b,
-      ],
-  };
-}
-
-Map<String, List<Book>> groupByAuthor(List<Book> books) {
-  final groups = <String, List<Book>>{};
-  for (final b in books) {
-    for (final a in b.author.split(', ')) {
-      if (a.isNotEmpty) (groups[a] ??= []).add(b);
-    }
-  }
-  return groups;
-}
-
-class GroupPage extends StatelessWidget {
-  const GroupPage({super.key, required this.title, required this.books});
-  final String title;
-  final List<Book> books;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      bottom: false,
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, gutter, 12),
-              child: Row(
-                children: [
-                  const BackButton(),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          BookGrid(books),
-        ],
-      ),
-    ),
-  );
 }

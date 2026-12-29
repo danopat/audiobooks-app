@@ -6,6 +6,7 @@ import '../data/downloads.dart';
 import '../data/library_store.dart';
 import '../player/player_controller.dart';
 import 'format.dart';
+import 'group_pages.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -93,6 +94,7 @@ class _BookPageState extends State<BookPage> {
     final current = player.isCurrent(_book.id);
     final playing = current && player.playing;
     final chapters = _book.chapters;
+    final next = store.after(store.byId(_book.id) ?? _book);
     final at = current
         ? player.chapterIndex
         : p != null && p.inProgress
@@ -130,12 +132,9 @@ class _BookPageState extends State<BookPage> {
                                     : text.headlineSmall,
                               ),
                               const SizedBox(height: 6),
-                              Text(
-                                _book.author,
-                                style: text.bodyLarge?.copyWith(
-                                  color: AppColors.muted,
-                                ),
-                              ),
+                              for (final a in _book.author.split(', '))
+                                if (a.isNotEmpty)
+                                  _Link(a, () => openAuthor(context, a)),
                               const SizedBox(height: 10),
                               Text(
                                 [
@@ -210,6 +209,11 @@ class _BookPageState extends State<BookPage> {
                         ),
                       ),
                     ),
+                  if (next != null && (p?.isFinished ?? false))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),
+                      child: NextInSeriesButton(next),
+                    ),
                   if (_book.description.isNotEmpty)
                     _Description(_book.description),
                   Padding(
@@ -221,7 +225,11 @@ class _BookPageState extends State<BookPage> {
                         if (_book.narrator.isNotEmpty)
                           _Fact('Read by', _book.narrator),
                         if (_book.series.isNotEmpty)
-                          _Fact('Series', _book.series.join(', ')),
+                          for (final s in _book.series)
+                            _Link(
+                              s.replaceFirst(' #', ', book '),
+                              () => openSeries(context, parseSeries(s).$1),
+                            ),
                       ],
                     ),
                   ),
@@ -275,6 +283,41 @@ class _BookPageState extends State<BookPage> {
       ),
     );
   }
+}
+
+/// A name that leads to its own page.
+class _Link extends StatelessWidget {
+  const _Link(this.label, this.onTap);
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(color: AppColors.muted),
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: AppColors.muted,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _Fact extends StatelessWidget {

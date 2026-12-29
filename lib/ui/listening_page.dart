@@ -17,6 +17,7 @@ class ListeningPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<LibraryStore>();
     final started = store.inProgress;
+    final next = store.nextUp.take(3).toList();
     final fresh = store.recentlyAdded.take(20).toList();
     final heading = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
@@ -51,6 +52,17 @@ class ListeningPage extends StatelessWidget {
                 const EmptyNote(
                   'Nothing started yet. Books you play show up here.',
                 ),
+              if (next.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(gutter, 24, gutter, 4),
+                  child: Text('Next in your series', style: heading),
+                ),
+                for (final b in next)
+                  BookRow(
+                    b,
+                    number: b.numberIn(parseSeries(b.series.first).$1),
+                  ),
+              ],
               if (fresh.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 10),
