@@ -1,0 +1,239 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../api/abs_client.dart';
+import '../app.dart';
+import '../data/downloads.dart';
+import '../data/library_store.dart';
+import '../data/settings.dart';
+import 'format.dart';
+import 'theme.dart';
+
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({super.key});
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  late final Future<Map<String, dynamic>> _stats = context
+      .read<AbsClient>()
+      .stats();
+
+  static double _n(Object? v) => v is num ? v.toDouble() : 0;
+
+  /// Listening in the last seven days, today included.
+  static double _week(Map<String, dynamic> stats) {
+    final days = (stats['days'] as Map?) ?? const {};
+    final now = DateTime.now();
+    var total = 0.0;
+    for (var i = 0; i < 7; i++) {
+      final d = DateTime(now.year, now.month, now.day - i);
+      total += _n(
+        days['${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}'],
+      );
+    }
+    return total;
+  }
+
+  Future<void> _signOut() async {
+    final model = context.read<AppModel>();
+    final count = context.read<Downloads>().books.length;
+    final yes = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (context) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: Text(
+          count == 0 ? 'Your progress stays on the server.' : 'Your progress stays on the server. Downloaded books are removed from this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Stay signed in'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (yes ?? false) await model.signOut();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = context.read<AbsClient>().account;
+    final store = context.watch<LibraryStore>();
+    final settings = context.watch<Settings>();
+    final downloads = context.watch<Downloads>();
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 4, 8, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: BackButton(),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(account.username, style: text.headlineLarge),
+                  Text(
+                    Uri.parse(account.server).authority,
+                    style: text.bodyLarge?.copyWith(color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 20),
+                  FutureBuilder(
+                    future: _stats,
+                    builder: (_, snap) {
+                      final s = snap.data;
+                      String show(double Function(Map<String, dynamic>) f) =>
+                          s == null ? '–' : formatLength(f(s));
+                      return Column(
+                        children: [
+                          _Stat('Listened today', show((s) => _n(s['today']))),
+                          _Stat('Last 7 days', show(_week)),
+                          _Stat('All time', show((s) => _n(s['totalTime']))),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const _Section('Listening'),
+            _Choice(
+              title: 'Skip back',
+              value: settings.skipBack,
+              options: {
+                for (final s in const [5, 10, 15, 30, 60]) s: '$s seconds',
+              },
+              onChanged: settings.setSkipBack,
+            ),
+            _Choice(
+              title: 'Skip forward',
+              value: settings.skipForward,
+              options: {
+                for (final s in const [10, 15, 30, 45, 60]) s: '$s seconds',
+              },
+              onChanged: settings.setSkipForward,
+            ),
+            _Choice(
+              title: 'Speed for new books',
+              value: settings.defaultSpeed,
+              options: {
+                for (final s in const [1.0, 1.1, 1.25, 1.5, 1.75, 2.0])
+                  s: formatSpeed(s),
+              },
+              onChanged: settings.setDefaultSpeed,
+            ),
+            const _Section('Books'),
+            if (store.libraries.length > 1)
+              _Choice(
+                title: 'Library',
+                value: store.libraryId,
+                options: {for (final l in store.libraries) l.id: l.name},
+                onChanged: (id) => store.selectLibrary(id!),
+              ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: gutter),
+              title: const Text('Downloads on this device'),
+              trailing: Text(
+                downloads.books.isEmpty
+                    ? 'None'
+                    : '${downloads.books.length}, ${formatSize(downloads.totalBytes)}',
+                style: text.bodyMedium?.copyWith(color: AppColors.muted),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _signOut,
+                  child: const Text('Sign out'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat(this.label, this.value);
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Text(value, style: Theme.of(context).textTheme.titleMedium),
+      ],
+    ),
+  );
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(gutter, 28, gutter, 4),
+    child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+  );
+}
+
+class _Choice<T> extends StatelessWidget {
+  const _Choice({
+    required this.title,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+  final String title;
+  final T value;
+  final Map<T, String> options;
+  final void Function(T) onChanged;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<T>(
+    tooltip: title,
+    initialValue: value,
+    onSelected: onChanged,
+    position: PopupMenuPosition.under,
+    itemBuilder: (_) => [
+      for (final e in options.entries)
+        PopupMenuItem(value: e.key, child: Text(e.value)),
+    ],
+    child: ListTile(
+      contentPadding: const EdgeInsets.only(left: gutter, right: 14),
+      title: Text(title),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            options[value] ?? '$value',
+            style: const TextStyle(fontSize: 15, color: AppColors.muted),
+          ),
+          const Icon(Icons.expand_more_rounded, color: AppColors.muted),
+        ],
+      ),
+    ),
+  );
+}

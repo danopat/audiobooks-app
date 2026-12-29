@@ -1,0 +1,381 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../api/models.dart';
+import '../data/downloads.dart';
+import '../data/library_store.dart';
+import '../player/player_controller.dart';
+import 'format.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class BookPage extends StatefulWidget {
+  const BookPage({super.key, required this.book});
+  final Book book;
+  @override
+  State<BookPage> createState() => _BookPageState();
+}
+
+class _BookPageState extends State<BookPage> {
+  late Book _book = widget.book;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final saved = context.read<Downloads>().bookOf(widget.book.id);
+    if (saved != null) _book = saved;
+    try {
+      final b = await context.read<LibraryStore>().details(widget.book.id);
+      if (mounted) {
+        setState(() {
+          _book = b;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _download() async {
+    final downloads = context.read<Downloads>();
+    try {
+      await downloads.download(_book);
+    } catch (e) {
+      if (mounted) showMessage(context, messageOf(e));
+    }
+  }
+
+  Future<void> _removeDownload() async {
+    final downloads = context.read<Downloads>();
+    final player = context.read<PlayerController>();
+    if (player.isCurrent(_book.id)) {
+      showMessage(context, 'Play another book first, then remove this one.');
+      return;
+    }
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove the download?'),
+        content: const Text(
+          'You can still stream the book or download it again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (yes ?? false) await downloads.remove(_book.id);
+  }
+
+  Future<void> _setFinished(bool finished) async {
+    try {
+      await context.read<LibraryStore>().setFinished(_book, finished);
+    } catch (e) {
+      if (mounted) showMessage(context, messageOf(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LibraryStore>();
+    final player = context.watch<PlayerController>();
+    final text = Theme.of(context).textTheme;
+    final p = store.progressOf(_book.id);
+    final current = player.isCurrent(_book.id);
+    final playing = current && player.playing;
+    final chapters = _book.chapters;
+    final at = current
+        ? player.chapterIndex
+        : p != null && p.inProgress
+        ? _book.chapterIndexAt(p.currentTime)
+        : -1;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(8, 4, 8, 4),
+                    child: BackButton(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: gutter),
+                    child: Row(
+                      children: [
+                        Cover(_book, size: 148, radius: 12),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _book.title,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: _book.title.length > 24
+                                    ? text.titleLarge
+                                    : text.headlineSmall,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _book.author,
+                                style: text.bodyLarge?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                [
+                                  formatLength(_book.duration),
+                                  if (p != null && p.isFinished)
+                                    'finished'
+                                  else if (p != null && p.currentTime > 0)
+                                    '${(p.fraction * 100).round()}% done',
+                                ].join(', '),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(gutter, 20, gutter, 0),
+                    child: Row(
+                      spacing: 10,
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () =>
+                                playing ? player.pause() : player.open(_book),
+                            icon: Icon(
+                              playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                            ),
+                            label: Text(
+                              playing
+                                  ? 'Pause'
+                                  : p != null && p.inProgress
+                                  ? 'Resume'
+                                  : 'Play',
+                            ),
+                          ),
+                        ),
+                        _DownloadButton(
+                          book: _book,
+                          onDownload: _book.hasDetails ? _download : null,
+                          onRemove: _removeDownload,
+                        ),
+                        PopupMenuButton<bool>(
+                          tooltip: 'More',
+                          onSelected: _setFinished,
+                          itemBuilder: (_) => [
+                            if (p == null || !p.isFinished)
+                              const PopupMenuItem(
+                                value: true,
+                                child: Text('Mark as finished'),
+                              )
+                            else
+                              const PopupMenuItem(
+                                value: false,
+                                child: Text('Mark as not finished'),
+                              ),
+                          ],
+                          child: const _RoundIcon(Icons.more_horiz_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_book.description.isNotEmpty)
+                    _Description(_book.description),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        if (_book.narrator.isNotEmpty)
+                          _Fact('Read by', _book.narrator),
+                        if (_book.series.isNotEmpty)
+                          _Fact('Series', _book.series.join(', ')),
+                      ],
+                    ),
+                  ),
+                  if (chapters.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 4),
+                      child: Text('Chapters', style: text.titleMedium),
+                    )
+                  else if (_error != null)
+                    EmptyNote(messageOf(_error!))
+                  else
+                    const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                ],
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 24),
+              sliver: SliverList.builder(
+                itemCount: chapters.length,
+                itemBuilder: (context, i) => ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: gutter,
+                  ),
+                  selected: i == at,
+                  selectedColor: AppColors.accent,
+                  title: Text(
+                    chapters[i].title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: i == at ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  trailing: Text(
+                    formatClock(chapters[i].duration),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: i == at ? AppColors.accent : AppColors.muted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  onTap: () => player.open(_book, at: chapters[i].start),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value);
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: '$label ',
+          style: const TextStyle(color: AppColors.muted),
+        ),
+        TextSpan(text: value),
+      ],
+    ),
+  );
+}
+
+class _Description extends StatefulWidget {
+  const _Description(this.text);
+  final String text;
+  @override
+  State<_Description> createState() => _DescriptionState();
+}
+
+class _DescriptionState extends State<_Description> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: () => setState(() => _open = !_open),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 18, gutter, 4),
+      child: Text(
+        widget.text,
+        maxLines: _open ? null : 4,
+        overflow: _open ? null : TextOverflow.ellipsis,
+        style: const TextStyle(color: Color(0xFFCFD1D8)),
+      ),
+    ),
+  );
+}
+
+class _RoundIcon extends StatelessWidget {
+  const _RoundIcon(this.icon, {this.color});
+  final IconData icon;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 52,
+    height: 52,
+    decoration: const BoxDecoration(
+      color: AppColors.surface,
+      shape: BoxShape.circle,
+    ),
+    child: Icon(icon, color: color ?? AppColors.text),
+  );
+}
+
+class _DownloadButton extends StatelessWidget {
+  const _DownloadButton({
+    required this.book,
+    required this.onDownload,
+    required this.onRemove,
+  });
+  final Book book;
+  final VoidCallback? onDownload;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final downloads = context.watch<Downloads>();
+    final running = downloads.progressOf(book.id);
+    final done = downloads.isDownloaded(book.id);
+    return Tooltip(
+      message: running != null
+          ? 'Cancel download, ${(running * 100).round()}% done'
+          : done
+          ? 'Remove download'
+          : 'Download, ${formatSize(book.size)}',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: running != null
+            ? () => downloads.cancel(book.id)
+            : done
+            ? onRemove
+            : onDownload,
+        child: running == null
+            ? _RoundIcon(
+                done ? Icons.download_done_rounded : Icons.download_rounded,
+                color: done ? AppColors.accent : null,
+              )
+            : Stack(
+                alignment: Alignment.center,
+                children: [
+                  const _RoundIcon(Icons.close_rounded),
+                  SizedBox.square(
+                    dimension: 48,
+                    child: CircularProgressIndicator(
+                      value: running,
+                      strokeWidth: 3,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}

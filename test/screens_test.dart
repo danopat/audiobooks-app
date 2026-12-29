@@ -1,0 +1,266 @@
+import 'dart:io';
+
+import 'package:audiobooks_app/api/abs_client.dart';
+import 'package:audiobooks_app/app.dart';
+import 'package:audiobooks_app/data/settings.dart';
+import 'package:audiobooks_app/ui/root.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fakes.dart';
+
+/// Set SCREENSHOTS=1 with --update-goldens to save a picture of each screen
+/// in build/screens.
+final _pictures = Platform.environment['SCREENSHOTS'] != null;
+
+void main() {
+  late Directory dir;
+  late FakeServer server;
+  late FakeEngine engine;
+
+  setUpAll(() async {
+    if (!_pictures) return;
+    final text = FontLoader('Albert Sans');
+    for (final w in [400, 500, 600, 700]) {
+      text.addFont(rootBundle.load('assets/fonts/AlbertSans-$w.ttf'));
+    }
+    await text.load();
+    final icons = Directory(Platform.environment['FLUTTER_ROOT'] ?? '').path;
+    final f = File(
+      '$icons/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    );
+    if (f.existsSync()) {
+      final bytes = ByteData.sublistView(f.readAsBytesSync());
+      await (FontLoader('MaterialIcons')..addFont(Future.value(bytes))).load();
+    }
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    dir = Directory.systemTemp.createTempSync('abs');
+    engine = FakeEngine();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    Map<String, dynamic> at(String id, double hours, double total, int order) =>
+        {
+          'libraryItemId': id,
+          'currentTime': hours * 3600,
+          'duration': total * 3600,
+          'isFinished': false,
+          'lastUpdate': now - order * 100000,
+        };
+    server = FakeServer(
+      books: [
+        bookJson(
+          'Moby-Dick',
+          author: 'Herman Melville',
+          hours: 24.5,
+          details: true,
+          description: 'Ishmael joins the whaler Pequod and finds its captain, Ahab, sailing not for oil but for revenge on the white whale that took his leg.',
+          chapters: const [
+            'Loomings',
+            'The Carpet-Bag',
+            'The Spouter-Inn',
+            'The Counterpane',
+            'Breakfast',
+            'The Street',
+            'The Chapel',
+            'The Pulpit',
+          ],
+        ),
+        bookJson('Dracula', author: 'Bram Stoker', hours: 15, details: true),
+        bookJson('The Time Machine', author: 'H. G. Wells', hours: 3.5),
+        bookJson('Frankenstein', author: 'Mary Shelley', added: 9),
+        bookJson('Pride and Prejudice', author: 'Jane Austen', added: 8),
+        bookJson('Middlemarch', author: 'George Eliot', added: 7),
+        bookJson('Treasure Island', author: 'R. L. Stevenson', added: 6),
+        bookJson(
+          'The Hound of the Baskervilles',
+          author: 'A. Conan Doyle',
+          series: 'Sherlock Holmes #5',
+          added: 5,
+        ),
+        bookJson('Jane Eyre', author: 'Charlotte Brontë', added: 4),
+      ],
+      progress: [
+        at('moby-dick', 9.3, 24.5, 0),
+        at('dracula', 11.3, 15, 1),
+        at('the-time-machine', 1.4, 3.5, 2),
+      ],
+    );
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  Future<AppModel> start(
+    WidgetTester t, {
+    Account? account = testAccount,
+    Size size = const Size(390, 844),
+    double textScale = 1,
+  }) async {
+    t.view.devicePixelRatio = 2;
+    t.view.physicalSize = size * 2;
+    t.view.padding = const FakeViewPadding(top: 94, bottom: 40);
+    t.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final prefs = await SharedPreferences.getInstance();
+    final model = AppModel(
+      engine: engine,
+      settings: Settings(prefs),
+      vault: MemoryVault(account),
+      dir: dir,
+      httpClient: server.client,
+    );
+    await t.runAsync(() async {
+      await model.start();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await t.pumpWidget(AudiobooksApp(model: model));
+    await t.pump();
+    addTearDown(() => model.session?.player.dispose());
+    return model;
+  }
+
+  /// Lets real file and network work finish, then animations.
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> picture(WidgetTester t, String name) async {
+    if (!_pictures) return;
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../build/screens/$name.png'),
+    );
+  }
+
+  /// Leaves no timer running when a test ends.
+  Future<void> finish(WidgetTester t, AppModel model) async {
+    await t.pumpWidget(const SizedBox());
+    await t.runAsync(() async {
+      model.session?.player.dispose();
+      model.session = null;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await t.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('resuming, the player and its sheets', (t) async {
+    final model = await start(t);
+    await settle(t);
+    await picture(t, '1-listening');
+    await t.tap(find.textContaining('Resume, '));
+    await settle(t);
+    expect(engine.playing, isTrue);
+    expect(engine.position, 9.3 * 3600);
+    await t.tap(find.text('Now playing'));
+    await settle(t);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    await picture(t, '2-player');
+
+    await t.tap(find.byTooltip('Forward 30 seconds'));
+    await settle(t);
+    expect(engine.position, 9.3 * 3600 + 30);
+    await t.tap(find.text('Sleep'));
+    await settle(t);
+    await picture(t, '3-sleep');
+    await t.tap(find.text('At the end of this chapter'));
+    await settle(t);
+    expect(model.session!.player.sleep, isNotNull);
+    await t.tap(find.text('Chapters'));
+    await settle(t);
+    await picture(t, '4-chapters');
+    await t.tap(find.text('Loomings'));
+    await settle(t);
+    expect(engine.position, 0);
+    await t.tap(find.text('Speed'));
+    await settle(t);
+    await t.tap(find.text('1.5x'));
+    await settle(t);
+    expect(engine.speed, 1.5);
+    await picture(t, '5-speed');
+    await finish(t, model);
+  });
+
+  testWidgets('library, book, search and settings', (t) async {
+    final model = await start(t);
+    await settle(t);
+    await t.tap(find.text('Library'));
+    await settle(t);
+    await t.tap(find.text('Moby-Dick').last);
+    await settle(t);
+    expect(find.text('38% done'), findsNothing);
+    expect(find.textContaining('38% done'), findsOneWidget);
+    await t.tap(find.text('Resume'));
+    await settle(t);
+    await picture(t, '6-book');
+    await t.tap(find.byType(BackButton));
+    await settle(t);
+    await picture(t, '7-library');
+    await t.tap(find.text('Series'));
+    await settle(t);
+    expect(find.text('Sherlock Holmes'), findsOneWidget);
+    await t.tap(find.text('Search'));
+    await settle(t);
+    await t.enterText(find.byType(TextField), 'jane');
+    await settle(t);
+    expect(find.text('Jane Eyre'), findsWidgets);
+    await picture(t, '8-search');
+    await t.tap(find.byTooltip('Stats and settings').last);
+    await settle(t);
+    expect(find.text('25h 00m'), findsOneWidget);
+    await picture(t, '9-settings');
+    await finish(t, model);
+  });
+
+  testWidgets('small phone with large text does not overflow', (t) async {
+    final model = await start(t, size: const Size(320, 568), textScale: 1.6);
+    await settle(t);
+    await t.ensureVisible(find.textContaining('Resume, '));
+    await t.tap(find.textContaining('Resume, '));
+    await settle(t);
+    await t.tap(find.text('Library'));
+    await settle(t);
+    await t.tap(find.textContaining('left in chapter'));
+    await settle(t);
+    expect(find.byTooltip('Close player'), findsOneWidget);
+    await picture(t, 'small-player');
+    await finish(t, model);
+  });
+
+  testWidgets('landscape player', (t) async {
+    final model = await start(t, size: const Size(844, 390));
+    await settle(t);
+    await model.session!.player.open(model.session!.library.books.first);
+    await settle(t);
+    await t.tap(find.textContaining('left in chapter'));
+    await settle(t);
+    await picture(t, 'landscape-player');
+    await finish(t, model);
+  });
+
+  testWidgets('works offline with what was loaded before', (t) async {
+    await finish(t, await start(t));
+    server.down = true;
+    final model = await start(t);
+    await settle(t);
+    expect(find.text('Moby-Dick'), findsWidgets);
+    expect(find.textContaining('Offline'), findsOneWidget);
+    await picture(t, 'offline');
+    await finish(t, model);
+  });
+
+  testWidgets('signed out', (t) async {
+    await start(t, account: null);
+    await t.tap(find.text('Sign in'));
+    await t.pump();
+    expect(find.textContaining('Fill in'), findsOneWidget);
+    await picture(t, 'login');
+  });
+}

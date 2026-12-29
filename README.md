@@ -1,3 +1,53 @@
-# audiobooks-app
+# Audiobooks
 
-An audiobooks app. This project is just getting started.
+An app for Android and iPhone to listen to audiobooks from your own
+[Audiobookshelf](https://github.com/audiobookshelf/audiobookshelf) server.
+
+- **Resume first.** The app opens on your current book, one tap from playing.
+- **Player** with chapters, speed for each book, sleep timer (minutes or end of
+  chapter), bookmarks, and lock screen and headphone controls.
+- **Library** by book, series or author, with search as you type.
+- **Offline.** Download books, and listening done without a connection is sent
+  to the server later.
+- **In step with your other devices.** Position, finished books, bookmarks and
+  listening time live on the server.
+
+Needs Audiobookshelf 2.26 or newer and an account with a username and password.
+
+## Run it
+
+Install [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or newer, then:
+
+```
+flutter run                    # on a connected phone or emulator
+flutter build apk --release    # an Android app to install
+```
+
+The release build is signed with a debug key until a signing key is set up.
+
+## Code
+
+| Folder | What is in it |
+|---|---|
+| `lib/api` | Audiobookshelf client and data types |
+| `lib/data` | Library cache, progress sync, downloads, settings |
+| `lib/player` | Playback, sleep timer, lock screen controls |
+| `lib/ui` | Screens and theme |
+
+## Tests
+
+```
+flutter analyze
+flutter test
+```
+
+`test/live_server_test.dart` runs only when pointed at a real test server; the
+command is at the top of the file. To save pictures of the screens in
+`build/screens`, run:
+
+```
+SCREENSHOTS=1 FLUTTER_ROOT=<path to flutter> flutter test --update-goldens test/screens_test.dart
+```
+
+The font is [Albert Sans](https://github.com/usted/Albert-Sans), under the SIL
+Open Font License in `assets/fonts/OFL.txt`.

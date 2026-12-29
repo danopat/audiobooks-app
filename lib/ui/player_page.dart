@@ -1,0 +1,675 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/library_store.dart';
+import '../data/settings.dart';
+import '../player/player_controller.dart';
+import 'format.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+void showPlayer(BuildContext context) =>
+    Navigator.of(context, rootNavigator: true).push(
+      PageRouteBuilder<void>(
+        fullscreenDialog: true,
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => const PlayerPage(),
+        transitionsBuilder: (context, a, _, child) =>
+            MediaQuery.disableAnimationsOf(context)
+            ? child
+            : SlideTransition(
+                position: a.drive(
+                  Tween(
+                    begin: const Offset(0, 1),
+                    end: Offset.zero,
+                  ).chain(CurveTween(curve: Curves.easeOutCubic)),
+                ),
+                child: child,
+              ),
+      ),
+    );
+
+class PlayerPage extends StatelessWidget {
+  const PlayerPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    final book = player.book;
+    if (book == null) return const Scaffold();
+    return Scaffold(
+      body: GestureDetector(
+        onVerticalDragEnd: (d) {
+          if ((d.primaryVelocity ?? 0) > 400) Navigator.of(context).maybePop();
+        },
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide = box.maxWidth > box.maxHeight;
+              final controls = _Controls(player: player);
+              if (wide) {
+                return Row(
+                  children: [
+                    const Align(
+                      alignment: Alignment.topLeft,
+                      child: _CloseButton(),
+                    ),
+                    Cover(book, size: box.maxHeight - 48, radius: 16),
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: controls,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              // The cover gives way first, so controls stay on small phones.
+              final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+              final cover = min(
+                min(box.maxWidth - 80, 420.0),
+                box.maxHeight - 440 * scale,
+              ).clamp(96.0, 420.0);
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: _CloseButton(),
+                      ),
+                      Cover(book, size: cover, radius: 16),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                        child: controls,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseButton extends StatelessWidget {
+  const _CloseButton();
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(8),
+    child: IconButton(
+      tooltip: 'Close player',
+      iconSize: 30,
+      onPressed: () => Navigator.of(context).maybePop(),
+      icon: const Icon(Icons.keyboard_arrow_down_rounded),
+    ),
+  );
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({required this.player});
+  final PlayerController player;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<Settings>();
+    final text = Theme.of(context).textTheme;
+    final book = player.book!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          book.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: text.headlineSmall,
+        ),
+        const SizedBox(height: 4),
+        ValueListenableBuilder(
+          valueListenable: player.position,
+          builder: (_, position, _) => Text(
+            [
+              if (book.author.isNotEmpty) book.author,
+              '${formatLength((book.duration - position) / player.speed)} left in book',
+            ].join(', '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.bodyLarge?.copyWith(color: AppColors.muted),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          player.chapter?.title ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: text.titleSmall,
+        ),
+        _ChapterSlider(player: player),
+        if (player.error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              player.error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _SkipButton(
+              seconds: settings.skipBack,
+              forward: false,
+              onPressed: player.back,
+            ),
+            IconButton(
+              tooltip: player.playing ? 'Pause' : 'Play',
+              onPressed: player.loading ? null : player.toggle,
+              iconSize: 48,
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(84),
+                backgroundColor: AppColors.accent,
+                foregroundColor: AppColors.onAccent,
+                disabledBackgroundColor: AppColors.accent,
+              ),
+              icon: player.loading || (player.playing && player.buffering)
+                  ? const SizedBox.square(
+                      dimension: 32,
+                      child: CircularProgressIndicator(
+                        color: AppColors.onAccent,
+                      ),
+                    )
+                  : Icon(
+                      player.playing
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+            ),
+            _SkipButton(
+              seconds: settings.skipForward,
+              forward: true,
+              onPressed: player.forward,
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        Row(
+          spacing: 8,
+          children: [
+            _Tool(
+              label: 'Speed',
+              top: Text(formatSpeed(player.speed), style: text.titleMedium),
+              onTap: () => _sheet(context, const _SpeedSheet()),
+            ),
+            _Tool(
+              label: 'Sleep',
+              top: player.sleep == null
+                  ? const Icon(Icons.bedtime_outlined)
+                  : _SleepLeft(player.sleep!),
+              onTap: () => _sheet(context, const _SleepSheet()),
+            ),
+            _Tool(
+              label: 'Chapters',
+              top: const Icon(Icons.format_list_bulleted_rounded),
+              onTap: () => _sheet(context, const _ChaptersSheet()),
+            ),
+            _Tool(
+              label: 'Bookmarks',
+              top: const Icon(Icons.bookmark_border_rounded),
+              onTap: () => _sheet(context, const _BookmarksSheet()),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _sheet(BuildContext context, Widget child) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => child,
+  );
+}
+
+/// Moves within the chapter, where a thumb can land on the right sentence.
+class _ChapterSlider extends StatefulWidget {
+  const _ChapterSlider({required this.player});
+  final PlayerController player;
+  @override
+  State<_ChapterSlider> createState() => _ChapterSliderState();
+}
+
+class _ChapterSliderState extends State<_ChapterSlider> {
+  double? _dragging;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: widget.player.position,
+    builder: (context, position, _) {
+      final c = widget.player.chapter;
+      final length = c?.duration ?? 1;
+      final at = (_dragging ?? position - (c?.start ?? 0))
+          .clamp(0, length)
+          .toDouble();
+      const style = TextStyle(
+        fontSize: 14,
+        color: AppColors.muted,
+        fontFeatures: [FontFeature.tabularFigures()],
+      );
+      return Column(
+        children: [
+          SliderTheme(
+            data: const SliderThemeData(
+              trackHeight: 8,
+              activeTrackColor: AppColors.accent,
+              inactiveTrackColor: AppColors.track,
+              thumbColor: AppColors.text,
+              padding: EdgeInsets.symmetric(vertical: 16),
+              trackShape: RoundedRectSliderTrackShape(),
+              thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
+            ),
+            child: Slider(
+              value: at,
+              max: length,
+              semanticFormatterCallback: (v) =>
+                  '${formatClock(v)} of ${formatClock(length)}',
+              onChanged: c == null
+                  ? null
+                  : (v) => setState(() => _dragging = v),
+              onChangeEnd: (v) {
+                setState(() => _dragging = null);
+                // Stay inside the chapter when dragged to its very end.
+                widget.player.seek(c!.start + min(v, length - .5));
+              },
+            ),
+          ),
+          Row(
+            children: [
+              Text(formatClock(at), style: style),
+              const Spacer(),
+              Text('${formatClock(length - at)} left', style: style),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _SkipButton extends StatelessWidget {
+  const _SkipButton({
+    required this.seconds,
+    required this.forward,
+    required this.onPressed,
+  });
+  final int seconds;
+  final bool forward;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: '${forward ? 'Forward' : 'Back'} $seconds seconds',
+    onPressed: onPressed,
+    style: IconButton.styleFrom(fixedSize: const Size.square(64)),
+    icon: Stack(
+      alignment: Alignment.center,
+      children: [
+        Transform.flip(
+          flipX: forward,
+          child: const Icon(
+            Icons.replay_rounded,
+            size: 48,
+            color: AppColors.text,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            '$seconds',
+            textScaler: TextScaler.noScaling,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Tool extends StatelessWidget {
+  const _Tool({required this.label, required this.top, required this.onTap});
+  final String label;
+  final Widget top;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+          child: Column(
+            children: [
+              SizedBox(height: 24, child: FittedBox(child: top)),
+              const SizedBox(height: 6),
+              FittedBox(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SleepLeft extends StatefulWidget {
+  const _SleepLeft(this.timer);
+  final SleepTimer timer;
+  @override
+  State<_SleepLeft> createState() => _SleepLeftState();
+}
+
+class _SleepLeftState extends State<_SleepLeft> {
+  late final Timer _tick = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => setState(() {}),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (widget.timer) {
+    SleepAt(:final time) => Text(
+      formatClock(time.difference(DateTime.now()).inSeconds.toDouble()),
+      style: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(color: AppColors.accent),
+    ),
+    SleepAtPosition() => const Icon(
+      Icons.bedtime_rounded,
+      color: AppColors.accent,
+      semanticLabel: 'At the end of the chapter',
+    ),
+  };
+}
+
+class _SheetTitle extends StatelessWidget {
+  const _SheetTitle(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    ),
+  );
+}
+
+class _SpeedSheet extends StatelessWidget {
+  const _SpeedSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    final v = player.speed;
+    void set(double s) =>
+        player.setSpeed(((s * 20).round() / 20).clamp(.5, 3).toDouble());
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _SheetTitle('Speed for this book'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Slower',
+                onPressed: () => set(v - .05),
+                icon: const Icon(Icons.remove_rounded),
+              ),
+              SizedBox(
+                width: 110,
+                child: Text(
+                  formatSpeed(v),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineLarge,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Faster',
+                onPressed: () => set(v + .05),
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final s in const [1.0, 1.25, 1.5, 1.75, 2.0])
+                  ChoiceChip(
+                    label: Text(formatSpeed(s)),
+                    selected: (v - s).abs() < .01,
+                    showCheckmark: false,
+                    selectedColor: AppColors.accent,
+                    backgroundColor: AppColors.raised,
+                    side: BorderSide.none,
+                    labelStyle: TextStyle(
+                      color: (v - s).abs() < .01
+                          ? AppColors.onAccent
+                          : AppColors.text,
+                    ),
+                    onSelected: (_) => set(s),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SleepSheet extends StatelessWidget {
+  const _SleepSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    void done(VoidCallback f) {
+      f();
+      Navigator.of(context).pop();
+    }
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _SheetTitle('Stop playing'),
+            _tile(
+              'At the end of this chapter',
+              () => done(player.sleepAtChapterEnd),
+            ),
+            for (final m in const [10, 15, 30, 45, 60])
+              _tile(
+                'In $m minutes',
+                () => done(() => player.sleepIn(Duration(minutes: m))),
+              ),
+            if (player.sleep != null)
+              _tile('Turn off the timer', () => done(player.cancelSleep)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tile(String label, VoidCallback onTap) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+    title: Text(label),
+    onTap: onTap,
+  );
+}
+
+class _ChaptersSheet extends StatelessWidget {
+  const _ChaptersSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    final chapters = player.book?.chapters ?? const [];
+    const height = 56.0;
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .7,
+      child: Column(
+        children: [
+          const _SheetTitle('Chapters'),
+          Expanded(
+            child: ListView.builder(
+              controller: ScrollController(
+                initialScrollOffset: max(0, player.chapterIndex - 2) * height,
+              ),
+              itemExtent: height,
+              itemCount: chapters.length,
+              itemBuilder: (context, i) {
+                final on = i == player.chapterIndex;
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  selected: on,
+                  selectedColor: AppColors.accent,
+                  title: Text(
+                    chapters[i].title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: on ? FontWeight.w700 : null),
+                  ),
+                  trailing: Text(formatClock(chapters[i].duration)),
+                  onTap: () {
+                    player.goToChapter(i);
+                    Navigator.of(context).pop();
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BookmarksSheet extends StatelessWidget {
+  const _BookmarksSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    final store = context.watch<LibraryStore>();
+    final book = player.book;
+    if (book == null) return const SizedBox.shrink();
+    final marks = store.bookmarksOf(book.id);
+
+    Future<void> attempt(Future<void> Function() f, String failed) async {
+      final nav = Navigator.of(context);
+      final messenger = ScaffoldMessenger.of(context);
+      try {
+        await f();
+      } catch (_) {
+        nav.pop();
+        messenger.showSnackBar(SnackBar(content: Text(failed)));
+      }
+    }
+
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .6,
+      child: Column(
+        children: [
+          const _SheetTitle('Bookmarks'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+            child: FilledButton.icon(
+              onPressed: () => attempt(
+                () => store.addBookmark(
+                  book,
+                  player.position.value,
+                  player.chapter?.title ?? book.title,
+                ),
+                "Bookmarks are kept on the server, which can't be reached now.",
+              ),
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: Text('Add at ${formatClock(player.position.value)}'),
+            ),
+          ),
+          Expanded(
+            child: marks.isEmpty
+                ? const EmptyNote('No bookmarks in this book yet.')
+                : ListView(
+                    children: [
+                      for (final m in marks)
+                        ListTile(
+                          contentPadding: const EdgeInsets.only(
+                            left: 24,
+                            right: 12,
+                          ),
+                          title: Text(
+                            m.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(formatClock(m.time)),
+                          onTap: () {
+                            player.seek(m.time);
+                            Navigator.of(context).pop();
+                          },
+                          trailing: IconButton(
+                            tooltip: 'Delete bookmark',
+                            icon: const Icon(Icons.delete_outline_rounded),
+                            onPressed: () => attempt(
+                              () => store.removeBookmark(m),
+                              "Couldn't delete the bookmark. Try again.",
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,244 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart' as svc;
+import 'package:audio_session/audio_session.dart';
+import 'package:just_audio/just_audio.dart';
+
+class EngineState {
+  const EngineState({
+    this.playing = false,
+    this.buffering = false,
+    this.completed = false,
+    this.failed = false,
+  });
+  final bool playing;
+  final bool buffering;
+  final bool completed;
+
+  /// Whether playback stopped because of an error rather than a request.
+  final bool failed;
+}
+
+/// What the lock screen, headphones and car can ask for.
+class RemoteCommands {
+  Future<void> Function()? play;
+  Future<void> Function()? pause;
+  Future<void> Function()? back;
+  Future<void> Function()? forward;
+  Future<void> Function(double position)? seek;
+}
+
+/// Plays a list of files as one book. Positions are seconds into the book.
+abstract class AudioEngine {
+  RemoteCommands get remote;
+  Stream<EngineState> get states;
+  Stream<double> get positions;
+  Stream<Object> get errors;
+  double get position;
+
+  Future<void> load({
+    required List<Uri> files,
+    required List<double> starts,
+    required double position,
+  });
+  Future<void> play();
+  Future<void> pause();
+  Future<void> seek(double position);
+  Future<void> setSpeed(double speed);
+  Future<void> stop();
+
+  /// Shows what is playing on the lock screen.
+  void describe({
+    required String id,
+    required String title,
+    required String chapter,
+    required String author,
+    required double duration,
+    Uri? cover,
+  });
+}
+
+/// Passes the buttons on the lock screen and headphones to the app, which
+/// applies its own rules, such as rewinding a little after a long pause.
+class _RemoteHandler extends svc.BaseAudioHandler {
+  final remote = RemoteCommands();
+
+  @override
+  Future<void> play() async => remote.play?.call();
+  @override
+  Future<void> pause() async => remote.pause?.call();
+  @override
+  Future<void> seek(Duration position) async =>
+      remote.seek?.call(position.inMilliseconds / 1000);
+  @override
+  Future<void> rewind() async => remote.back?.call();
+  @override
+  Future<void> fastForward() async => remote.forward?.call();
+  @override
+  Future<void> skipToPrevious() async => remote.back?.call();
+  @override
+  Future<void> skipToNext() async => remote.forward?.call();
+  @override
+  Future<void> stop() async {
+    await remote.pause?.call();
+    await super.stop();
+  }
+
+  @override
+  Future<void> onTaskRemoved() async {
+    if (!playbackState.value.playing) await stop();
+  }
+}
+
+class JustAudioEngine implements AudioEngine {
+  JustAudioEngine._(this._handler) {
+    _player.playbackEventStream.listen(
+      (_) => _broadcast(),
+      onError: (Object e, StackTrace _) {},
+    );
+    _player.playingStream.listen((_) => _broadcast());
+    _player.speedStream.listen((_) => _broadcast());
+  }
+
+  static Future<JustAudioEngine> start() async {
+    final session = await AudioSession.instance;
+    // Speech settings pause for other sounds instead of playing under them.
+    await session.configure(const AudioSessionConfiguration.speech());
+    final handler = await svc.AudioService.init(
+      builder: _RemoteHandler.new,
+      config: const svc.AudioServiceConfig(
+        androidNotificationChannelId: 'com.danopat.audiobooks_app.playback',
+        androidNotificationChannelName: 'Playback',
+        androidNotificationOngoing: true,
+        rewindInterval: Duration(seconds: 15),
+        fastForwardInterval: Duration(seconds: 30),
+      ),
+    );
+    return JustAudioEngine._(handler);
+  }
+
+  final _RemoteHandler _handler;
+  final _player = AudioPlayer();
+  final _states = StreamController<EngineState>.broadcast();
+  List<double> _starts = const [0];
+
+  @override
+  RemoteCommands get remote => _handler.remote;
+  @override
+  Stream<EngineState> get states => _states.stream;
+  @override
+  Stream<Object> get errors => _player.errorStream;
+  @override
+  Stream<double> get positions => _player
+      .createPositionStream(
+        minPeriod: const Duration(milliseconds: 200),
+        maxPeriod: const Duration(milliseconds: 500),
+      )
+      .map((_) => position);
+
+  @override
+  double get position {
+    final i = _player.currentIndex ?? 0;
+    return (i < _starts.length ? _starts[i] : 0) +
+        _player.position.inMilliseconds / 1000;
+  }
+
+  static Duration _d(double s) => Duration(milliseconds: (s * 1000).round());
+
+  int _indexAt(double position) {
+    for (var i = _starts.length - 1; i > 0; i--) {
+      if (position >= _starts[i]) return i;
+    }
+    return 0;
+  }
+
+  @override
+  Future<void> load({
+    required List<Uri> files,
+    required List<double> starts,
+    required double position,
+  }) async {
+    await _player.pause();
+    _starts = starts;
+    final i = _indexAt(position);
+    await _player.setAudioSources(
+      [for (final f in files) AudioSource.uri(f)],
+      initialIndex: i,
+      initialPosition: _d(position - starts[i]),
+    );
+  }
+
+  // The player's own play() only finishes when playback does.
+  @override
+  Future<void> play() async => unawaited(_player.play());
+  @override
+  Future<void> pause() => _player.pause();
+  @override
+  Future<void> stop() async {
+    await _player.stop();
+    await _handler.stop();
+  }
+
+  @override
+  Future<void> seek(double position) {
+    final i = _indexAt(position);
+    return _player.seek(_d(position - _starts[i]), index: i);
+  }
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+
+  @override
+  void describe({
+    required String id,
+    required String title,
+    required String chapter,
+    required String author,
+    required double duration,
+    Uri? cover,
+  }) => _handler.mediaItem.add(
+    svc.MediaItem(
+      id: id,
+      title: title,
+      album: title,
+      artist: chapter.isEmpty ? author : chapter,
+      duration: _d(duration),
+      artUri: cover,
+    ),
+  );
+
+  void _broadcast() {
+    final s = _player.processingState;
+    final playing = _player.playing;
+    _states.add(
+      EngineState(
+        playing: playing && s != ProcessingState.completed,
+        buffering:
+            s == ProcessingState.loading || s == ProcessingState.buffering,
+        completed: s == ProcessingState.completed,
+        failed: s == ProcessingState.idle,
+      ),
+    );
+    _handler.playbackState.add(
+      svc.PlaybackState(
+        controls: [
+          svc.MediaControl.rewind,
+          playing ? svc.MediaControl.pause : svc.MediaControl.play,
+          svc.MediaControl.fastForward,
+        ],
+        systemActions: const {svc.MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: switch (s) {
+          ProcessingState.idle => svc.AudioProcessingState.idle,
+          ProcessingState.loading => svc.AudioProcessingState.loading,
+          ProcessingState.buffering => svc.AudioProcessingState.buffering,
+          ProcessingState.ready => svc.AudioProcessingState.ready,
+          ProcessingState.completed => svc.AudioProcessingState.completed,
+        },
+        playing: playing,
+        updatePosition: _d(position),
+        speed: _player.speed,
+      ),
+    );
+  }
+}
