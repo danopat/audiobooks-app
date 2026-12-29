@@ -24,8 +24,9 @@ class _ProfilePageState extends State<ProfilePage> {
   static double _n(Object? v) => v is num ? v.toDouble() : 0;
 
   static String _rewindNote(RewindAfterPause r) {
-    if (r == RewindAfterPause.off)
+    if (r == RewindAfterPause.off) {
       return 'Books resume exactly where you stopped.';
+    }
     String after(Duration d) =>
         '${(rewindAfterPause(d) * r.factor).round()} seconds';
     return 'Goes back ${after(const Duration(minutes: 5))} after five minutes, '
