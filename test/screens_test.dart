@@ -190,6 +190,20 @@ void main() {
     await t.tapAt(Offset(bar.left + 20, bar.center.dy));
     await settle(t);
     expect(engine.position, closeTo(9.3 * 3600, 1));
+    final knob = Offset(
+      bar.left + bar.width * (9.3 * 3600 - 3 * 24.5 * 450) / (24.5 * 450),
+      bar.center.dy,
+    );
+    // Caught a little beside its middle, in one quick move.
+    await t.timedDragFrom(
+      knob + const Offset(10, 0),
+      const Offset(150, 0),
+      const Duration(milliseconds: 100),
+    );
+    await settle(t);
+    expect(engine.position, greaterThan(9.3 * 3600 + 1000));
+    await t.tap(find.textContaining('Go back to').last);
+    await settle(t);
     await t.tap(find.text('Speed'));
     await settle(t);
     await t.tap(find.text('1.5x'));

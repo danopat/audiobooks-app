@@ -126,6 +126,15 @@ def type_in(index, text):
 
 
 def media():
+    """What [read_media] finds, which can be nothing for a moment."""
+    for _ in range(3):
+        if m := read_media():
+            return m
+        time.sleep(0.5)
+    return None
+
+
+def read_media():
     """State, position in seconds, speed and allowed actions of the app's session."""
     dump = shell("dumpsys media_session")
     part = dump[dump.find(f"package={APP}") :] if f"package={APP}" in dump else ""
@@ -291,7 +300,7 @@ def _():
 def _():
     tap("left in chapter")
     assert find("Close player"), "the player did not open"
-    assert find("^Speed"), "no speed button"
+    assert find("Speed$"), "no speed button"
 
 
 @step("Tap on the bar does not jump, dragging its knob does")
@@ -322,6 +331,7 @@ def _():
     tap("Chapter 3")
     time.sleep(3)
     near(media()["position"], 604, 6, "position")
+    time.sleep(10)  # Shorter stays are left out of the history.
     assert media()["playing"], "stopped after the jump"
 
 

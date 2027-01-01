@@ -306,6 +306,10 @@ class _ChapterSliderState extends State<_ChapterSlider> {
               inactiveTrackColor: AppColors.track,
               thumbColor: AppColors.text,
               padding: EdgeInsets.symmetric(vertical: 16),
+              // The knob can be grabbed this far from its middle. A quick drag
+              // has already moved some way before it counts as one.
+              overlayShape: RoundSliderOverlayShape(overlayRadius: 40),
+              overlayColor: Color(0x00000000),
               trackShape: RoundedRectSliderTrackShape(),
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
             ),
@@ -369,6 +373,8 @@ class _SkipButton extends StatelessWidget {
           padding: const EdgeInsets.only(top: 5),
           child: Text(
             '$seconds',
+            // The button's own label says it in full.
+            semanticsLabel: '',
             textScaler: TextScaler.noScaling,
             style: const TextStyle(
               fontSize: 13,
