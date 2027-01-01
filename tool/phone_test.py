@@ -51,7 +51,7 @@ def nodes():
         shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
         text = shell("cat /sdcard/ui.xml")
         if text.startswith("<?xml"):
-            return list(ET.fromstring(text).iter("node"))
+            return [n.attrib for n in ET.fromstring(text).iter("node")]
         time.sleep(1)
     return []
 
@@ -227,6 +227,12 @@ def _():
     tap("^Sign in$")
     assert find("Listening", wait=40), "the home screen did not open"
     assert find("New in your library"), "the library did not load"
+
+
+if not results[0][0]:
+    with open(f"{OUT}/logcat.txt", "w") as f:
+        f.write(adb("logcat", "-d"))
+    sys.exit("Nothing else can be tried without signing in")
 
 
 @step("Stream a book")

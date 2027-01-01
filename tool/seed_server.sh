@@ -7,7 +7,7 @@ url=$1 books=$2 seen=$3
 tone() { # file, seconds, pitch, title
   mkdir -p "$(dirname "$1")"
   ffmpeg -nostdin -loglevel error -y -f lavfi -i "sine=frequency=$3:duration=$2" \
-    -metadata title="$4" -ac 1 -b:a "${5:-32k}" "$1"
+    -metadata title="$4" -metadata album="$(basename "$(dirname "$1")" | sed "s/^Vol [0-9]* - //")" -ac 1 -b:a "${5:-32k}" "$1"
 }
 for i in 1 2 3 4 5; do
   tone "$books/Herman Melville/Moby-Dick/0$i.mp3" 300 $((200 + i * 60)) "Chapter $i"
