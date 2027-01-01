@@ -185,8 +185,9 @@ class PlayerController extends ChangeNotifier {
       places = settings.placesOf(full.id);
       _runFrom = null;
       _sinceJump = double.infinity;
-      if (at != null) {
-        _noteJump(library.progressOf(full.id)?.currentTime ?? 0, at);
+      final saved = library.progressOf(full.id);
+      if (at != null && saved != null && saved.inProgress) {
+        _noteJump(saved.currentTime, at);
       }
       position.value = start;
       chapterIndex = full.chapterIndexAt(start);
@@ -198,7 +199,8 @@ class PlayerController extends ChangeNotifier {
       _pausedAt = null;
       _describe();
       notifyListeners();
-      if (autoplay) await play();
+      // Paused in the meantime, from the lock screen or the widget.
+      if (autoplay && _wantsPlay) await play();
     } catch (e) {
       if (id != _loadId) return;
       loading = false;
@@ -255,7 +257,9 @@ class PlayerController extends ChangeNotifier {
         // Another device may have played on in the meantime.
         final latest = await library.resumePosition(b);
         if (book?.id != b.id || !_wantsPlay) return;
-        if ((latest - from).abs() > 5) from = latest;
+        // Finished elsewhere says nothing about where to go on here.
+        final finished = library.progressOf(b.id)?.isFinished ?? false;
+        if (!finished && (latest - from).abs() > 5) from = latest;
       }
       from = _rewound(b, from, pause);
     }
@@ -275,6 +279,7 @@ class PlayerController extends ChangeNotifier {
         loading = false;
         notifyListeners();
       }
+      if (!_wantsPlay) return;
     } else if (from != position.value) {
       await _moveTo(from);
     }
@@ -290,9 +295,9 @@ class PlayerController extends ChangeNotifier {
         ? max(rewindAfterPause(pause), sleepWarning * 1.5)
         : rewindAfterPause(pause);
     final back = seconds * settings.rewind.factor * settings.speedOf(b.id);
-    final floor = b.chapters.isEmpty
-        ? 0.0
-        : b.chapters[b.chapterIndexAt(from)].start;
+    // A timer for the end of a chapter can stop just inside the next one.
+    final chapter = b.chapterIndexAt(_slept ? from - 1 : from);
+    final floor = b.chapters.isEmpty ? 0.0 : b.chapters[chapter].start;
     return back > 0 && from > floor
         ? (from - back).clamp(floor, from).toDouble()
         : from;
@@ -339,8 +344,12 @@ class PlayerController extends ChangeNotifier {
     } else if (!far && _runNoted) {
       places = places.sublist(0, places.length - 1);
     }
+    if (far) {
+      _sinceJump = 0;
+    } else if (_runNoted) {
+      _sinceJump = double.infinity; // Back by hand.
+    }
     _runNoted = far;
-    _sinceJump = far ? 0 : double.infinity;
     settings.setPlaces(book!.id, places);
   }
 
@@ -358,6 +367,7 @@ class PlayerController extends ChangeNotifier {
 
   /// Stops offering the way back. The place stays in the bookmarks list.
   void dismissReturn() {
+    _runFrom = null; // Or the next press would offer it again.
     _sinceJump = double.infinity;
     notifyListeners();
   }

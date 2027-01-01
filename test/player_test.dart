@@ -241,6 +241,47 @@ void main() {
     expect(player.places, isEmpty);
   });
 
+  test('a small skip later keeps the way back, dismissing ends it', () async {
+    await player.open(book);
+    await player.goToChapter(2);
+    now = now.add(const Duration(minutes: 5));
+    await player.back();
+    expect(player.returnTo, 1280);
+    player.dismissReturn();
+    await player.back();
+    expect(player.returnTo, isNull);
+    expect(player.places, [1280]);
+  });
+
+  test('a book never started offers no way back', () async {
+    await player.open(Book.fromJson(emma), at: 2400);
+    expect(player.returnTo, isNull);
+  });
+
+  test('pausing while a book opens keeps it quiet', () async {
+    final opening = player.open(book);
+    while (!player.loading) {
+      await Future<void>.value();
+    }
+    expect(player.loading, isTrue);
+    await player.pause();
+    await opening;
+    expect(engine.playing, isFalse);
+    await player.play();
+    expect(engine.playing, isTrue);
+  });
+
+  test('a book finished on another device stays where it is here', () async {
+    await player.open(book);
+    await player.pause();
+    now = now.add(const Duration(minutes: 3));
+    server.progress = [
+      {...progress(3600, minutesAgo: 1), 'isFinished': true},
+    ];
+    await player.play();
+    expect(engine.position, 1277);
+  });
+
   test('the way back lasts, also after opening the book again', () async {
     await player.open(book);
     await player.goToChapter(0);

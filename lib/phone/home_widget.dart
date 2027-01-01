@@ -63,6 +63,7 @@ class HomeWidgetUpdater {
   UserSession? _session;
   Map<String, Object?> _shown = {};
   String? _coverOf;
+  DateTime? _coverFailed;
   bool _busy = false;
   bool _again = false;
 
@@ -146,6 +147,12 @@ class HomeWidgetUpdater {
     final b = currentBook(s);
     final key = b == null || !b.hasCover ? '' : '${b.id}-${b.updatedAt}';
     if (key == _coverOf) return;
+    final failed = _coverFailed;
+    if (_coverOf == null &&
+        failed != null &&
+        DateTime.now().difference(failed) < const Duration(minutes: 5)) {
+      return;
+    }
     if (key.isEmpty) {
       _coverOf = key;
       return _board.showCover(null);
@@ -156,10 +163,11 @@ class HomeWidgetUpdater {
           .timeout(const Duration(seconds: 15));
       if (r.statusCode != 200) throw const HttpException('no cover');
       _coverOf = key;
+      _coverFailed = null;
       await _board.showCover(r.bodyBytes);
     } catch (_) {
-      // Offline: no cover is better than another book's. Tried again when
-      // something else changes.
+      // Offline: no cover is better than another book's. Tried again later.
+      _coverFailed = DateTime.now();
       if (_coverOf != null) {
         _coverOf = null;
         await _board.showCover(null);

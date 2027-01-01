@@ -96,8 +96,6 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Runs one change at a time, so that files finishing together and taps in
-  /// between never work on the same book at once.
   /// Done when everything the phone reported so far has been handled.
   @visibleForTesting
   Future<void> get idle async {
@@ -108,6 +106,8 @@ class Downloads extends ChangeNotifier {
     } while (last != _queue);
   }
 
+  /// Runs one change at a time, so that files finishing together and taps in
+  /// between never work on the same book at once.
   Future<void> _serial(Future<void> Function() f) {
     final next = _queue.then((_) => f());
     _queue = next.catchError((Object _) {});
@@ -177,6 +177,9 @@ class Downloads extends ChangeNotifier {
       _errors[b.id] = _waiting;
     } on ApiException catch (e) {
       _errors[b.id] = e.message;
+    } catch (_) {
+      // The phone's download service refused, or the disk did.
+      _errors[b.id] = "The download couldn't start. Try again.";
     }
     notifyListeners();
   }
