@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
  */
 public class ScreenReader {
   public static void main(String[] args) throws Exception {
+    Looper.prepareMainLooper();
     HandlerThread thread = new HandlerThread("reader");
     thread.start();
     Class<?> connection = Class.forName("android.app.UiAutomationConnection");

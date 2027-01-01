@@ -39,12 +39,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/books"
           docker run -d --name abs -p 13378:80 -v "$RUNNER_TEMP/books:/audiobooks" ghcr.io/advplyr/audiobookshelf:3.0.1
           tool/seed_server.sh http://127.0.0.1:13378 "$RUNNER_TEMP/books" /audiobooks
+      # The same app need not be built again when only the test changed.
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: build/app/outputs/flutter-apk/app-release.apk
+          key: app-${{ env.FLUTTER_VERSION }}-${{ hashFiles('lib/**', 'android/**', 'assets/**', 'pubspec.*') }}
       - name: Get Flutter
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
           git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Build the app
+        if: steps.app.outputs.cache-hit != 'true'
         run: flutter build apk --release --target-platform android-x64
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/app/outputs/flutter-apk/app-release.apk
+          key: ${{ steps.app.outputs.cache-primary-key }}
       - name: Wait for the phone
         run: |
           timeout 300 adb wait-for-device shell \
