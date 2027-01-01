@@ -150,6 +150,7 @@ class JustAudioEngine implements AudioEngine {
         androidNotificationChannelId: 'com.danopat.audiobooks_app.playback',
         androidNotificationChannelName: 'Playback',
         androidNotificationOngoing: true,
+        androidNotificationIcon: 'drawable/notification_icon',
         rewindInterval: Duration(seconds: 15),
         fastForwardInterval: Duration(seconds: 30),
       ),

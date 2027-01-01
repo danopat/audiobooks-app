@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import urllib.request
@@ -48,12 +49,29 @@ def shot(name):
 
 def nodes():
     for _ in range(4):
-        shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
-        text = shell("cat /sdcard/ui.xml")
+        text = shell(
+            "CLASSPATH=/data/local/tmp/reader.jar app_process / ScreenReader 2>&1"
+        )
         if text.startswith("<?xml"):
             return [n.attrib for n in ET.fromstring(text).iter("node")]
         time.sleep(1)
+    print(text[:1500])
     return []
+
+
+def build_reader():
+    sdk = os.environ["ANDROID_HOME"]
+    tools = f"{sdk}/build-tools/{sorted(os.listdir(sdk + '/build-tools'))[-1]}"
+    here = os.path.dirname(os.path.abspath(__file__))
+    with tempfile.TemporaryDirectory() as tmp:
+        platform = f"{sdk}/platforms/android-36/android.jar"
+        subprocess.run(
+            ["javac", "-nowarn", "--release", "11", "-cp", platform, "-d", tmp,
+             f"{here}/ScreenReader.java"], check=True)
+        subprocess.run(
+            [f"{tools}/d8", "--lib", platform, "--output", f"{tmp}/reader.jar",
+             f"{tmp}/ScreenReader.class"], check=True)
+        adb("push", f"{tmp}/reader.jar", "/data/local/tmp/reader.jar", check=True)
 
 
 def label(n):
@@ -110,7 +128,7 @@ def type_in(index, text):
 def media():
     """State, position in seconds, speed and allowed actions of the app's session."""
     dump = shell("dumpsys media_session")
-    part = dump[dump.find(APP) :] if APP in dump else ""
+    part = dump[dump.find(f"package={APP}") :] if f"package={APP}" in dump else ""
     m = re.search(
         r"state=PlaybackState \{state=(\w+)(?:\((\d+)\))?, position=(-?\d+), "
         r"buffered position=-?\d+, speed=([\d.]+), updated=(\d+), actions=(\d+)",
@@ -200,9 +218,7 @@ def launch():
 
 def play_key():
     shell(
-        "am broadcast -a android.intent.action.MEDIA_BUTTON "
-        f"-n {APP}/com.ryanheise.audioservice.MediaButtonReceiver "
-        "--receiver-foreground"
+        "cmd media_session dispatch play-pause"
     )
 
 
@@ -210,6 +226,7 @@ os.makedirs(OUT, exist_ok=True)
 adb("root")
 time.sleep(3)
 adb("wait-for-device")
+build_reader()
 adb("install", "-r", APK, check=True, timeout=180)
 shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
 adb("logcat", "-c")
@@ -253,6 +270,21 @@ def _():
 def _():
     a = media()["actions"]
     assert not a & (1 << 8), "the session allows seeking"
+
+
+@step("Notification with controls")
+def _():
+    note = shell("dumpsys notification --noredact")
+    part = note[note.find(f"pkg={APP}") :][:6000]
+    assert "com.danopat.audiobooks_app.playback" in part, "no notification"
+    assert "actions=3" in part or "actions={" in part, part[:600]
+    services = shell(f"dumpsys activity services {APP}")
+    assert "isForeground=true" in services, "Android may stop it in the background"
+    shell("cmd statusbar expand-notifications")
+    time.sleep(3)
+    shot("notification-shade")
+    shell("cmd statusbar collapse")
+    time.sleep(1)
 
 
 @step("Player shows the book")
@@ -422,14 +454,13 @@ def _():
 def _():
     before = progress("Moby-Dick")["currentTime"]
     shell("input keyevent 3")
-    shell(f"am force-stop {APP}")
-    time.sleep(2)
+    # Ended as the phone ends apps, not by force, which also turns off the
+    # receiver that the widget and headphones start the app through.
+    time.sleep(3)
+    shell(f"kill -9 $(pidof {APP})")
+    time.sleep(3)
     assert not shell(f"pidof {APP}").strip(), "the app still runs"
-    shell("cmd media_session dispatch play-pause")
-    time.sleep(1)
-    if not shell(f"pidof {APP}").strip():
-        # After a forced stop Android forgets who played last.
-        play_key()
+    play_key()
     m = until("playback", lambda: (media() or {}).get("playing") and media(), 40)
     time.sleep(3)
     near(media()["position"], before, 30, "position")
@@ -519,7 +550,8 @@ def _():
         f.write(log)
     bad = [
         line for line in log.splitlines()
-        if re.search(r"FATAL EXCEPTION|E/flutter|E flutter|ANR in " + APP, line)
+        if re.search(r"FATAL EXCEPTION|E/flutter|E flutter|ANR in " + APP
+                     + r"|W System.err: java", line)
     ]
     assert not bad, " // ".join(bad[:8])
 

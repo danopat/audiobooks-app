@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The playback plugin looks its icons up by name, which the release build
+     can't see. Without them there are no controls outside the app, and Android
+     stops playback in the background. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*,@drawable/notification_icon" />
