@@ -317,6 +317,40 @@ def _():
     time.sleep(1)
 
 
+@step("Louder voices")
+def _():
+    tap("^Speed|^1x")
+    tap("^Louder$")
+    shell("input keyevent 4")
+    time.sleep(2)
+    effects = shell("dumpsys media.audio_flinger")
+    assert re.search(r"Loudness", effects), "no loudness effect in the mixer"
+    assert media()["playing"], "stopped"
+
+
+@step("Shorter pauses keep playing")
+def _():
+    tap("^Speed|^1x")
+    tap("^Shorten pauses")
+    shell("input keyevent 4")
+    a = media()["position"]
+    time.sleep(5)
+    near(media()["position"] - a, 5, 2.5, "seconds played in five seconds")
+
+
+@step("History leads back to an earlier place")
+def _():
+    before = media()["position"]
+    tap("^History")
+    shot("history")
+    tap("^Chapter 3")
+    time.sleep(2)
+    assert abs(media()["position"] - before) > 60, "did not move"
+    tap("^Go back to")
+    time.sleep(1)
+    near(media()["position"], before, 15, "position after going back")
+
+
 @step("Headphone button pauses and plays")
 def _():
     shell("input keyevent 85")
@@ -457,6 +491,19 @@ def _():
     launch()
     there = until("the position", lambda: progress("Dracula"), 40)
     near(there["currentTime"], here, 3, "server's position")
+
+
+@step("Next book of a series downloads by itself")
+def _():
+    tap("^Library")
+    if not find("A Study in Scarlet", wait=3):
+        shell("input keyevent 4")
+    tap("A Study in Scarlet")
+    tap("^Play$|^Resume")
+    until("playback", lambda: media()["playing"], 30)
+    files = f"ls /data/data/{APP}/files/books/*/ | grep -c mp3"
+    # Both parts of Dracula, and then one more file.
+    until("a third file", lambda: shell(files).strip() == "3", 150)
 
 
 @step("Nothing crashed")

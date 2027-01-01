@@ -12,11 +12,18 @@ import 'json_store.dart';
 /// the same session again as an update, and ignores its position when another
 /// device has saved a newer one, so sending late or twice is safe.
 class ProgressSync {
-  ProgressSync(this._client, this._store, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  ProgressSync(
+    this._client,
+    this._store, {
+    this.device,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final AbsClient _client;
   final JsonStore _store;
+
+  /// Lets the history tell this device's listening from that on others.
+  final Map<String, dynamic>? device;
   final DateTime Function() _now;
   final _pending = <String, Map<String, dynamic>>{};
   String? _activeId;
@@ -50,6 +57,7 @@ class ProgressSync {
       'duration': book.duration,
       'playMethod': local ? 3 : 0,
       'mediaPlayer': 'just_audio',
+      'deviceInfo': ?device,
       'date': _date(now),
       'dayOfWeek': _days[now.weekday - 1],
       'timeListening': 0.0,

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/history.dart';
 import '../data/library_store.dart';
 import '../data/settings.dart';
 import '../player/player_controller.dart';
@@ -206,7 +207,7 @@ class _Controls extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         Row(
-          spacing: 8,
+          spacing: 6,
           children: [
             _Tool(
               label: 'Speed',
@@ -229,6 +230,11 @@ class _Controls extends StatelessWidget {
               label: 'Bookmarks',
               top: const Icon(Icons.bookmark_border_rounded),
               onTap: () => _sheet(context, const _BookmarksSheet()),
+            ),
+            _Tool(
+              label: 'History',
+              top: const Icon(Icons.history_rounded),
+              onTap: () => _sheet(context, const _HistorySheet()),
             ),
           ],
         ),
@@ -391,7 +397,7 @@ class _Tool extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
           child: Column(
             children: [
               SizedBox(height: 24, child: FittedBox(child: top)),
@@ -472,64 +478,111 @@ class _SpeedSheet extends StatelessWidget {
     final v = player.speed;
     void set(double s) =>
         player.setSpeed(((s * 20).round() / 20).clamp(.5, 3).toDouble());
+    final settings = context.watch<Settings>();
     return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const _SheetTitle('Speed for this book'),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                tooltip: 'Slower',
-                onPressed: () => set(v - .05),
-                icon: const Icon(Icons.remove_rounded),
-              ),
-              SizedBox(
-                width: 110,
-                child: Text(
-                  formatSpeed(v),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineLarge,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Faster',
-                onPressed: () => set(v + .05),
-                icon: const Icon(Icons.add_rounded),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const _SheetTitle('Speed and sound of this book'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                for (final s in const [1.0, 1.25, 1.5, 1.75, 2.0])
-                  ChoiceChip(
-                    label: Text(formatSpeed(s)),
-                    selected: (v - s).abs() < .01,
-                    showCheckmark: false,
-                    selectedColor: AppColors.accent,
-                    backgroundColor: AppColors.raised,
-                    side: BorderSide.none,
-                    labelStyle: TextStyle(
-                      color: (v - s).abs() < .01
-                          ? AppColors.onAccent
-                          : AppColors.text,
-                    ),
-                    onSelected: (_) => set(s),
+                IconButton(
+                  tooltip: 'Slower',
+                  onPressed: () => set(v - .05),
+                  icon: const Icon(Icons.remove_rounded),
+                ),
+                SizedBox(
+                  width: 110,
+                  child: Text(
+                    formatSpeed(v),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineLarge,
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Faster',
+                  onPressed: () => set(v + .05),
+                  icon: const Icon(Icons.add_rounded),
+                ),
               ],
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final s in const [1.0, 1.25, 1.5, 1.75, 2.0])
+                    _chip(formatSpeed(s), (v - s).abs() < .01, () => set(s)),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.track),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Louder voices',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (db, label) in const [
+                          (0.0, 'As recorded'),
+                          (4.0, 'Louder'),
+                          (8.0, 'Much louder'),
+                          (12.0, 'Loudest'),
+                        ])
+                          _chip(
+                            label,
+                            player.boost == db,
+                            () => player.setBoost(db),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (player.engine.canShortenPauses)
+              SwitchListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: const Text('Shorten pauses'),
+                subtitle: const Text(
+                  'Skips most of the silence between sentences, in all books.',
+                  style: TextStyle(color: AppColors.muted),
+                ),
+                value: settings.shortenPauses,
+                onChanged: settings.setShortenPauses,
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
       ),
     );
   }
 }
+
+Widget _chip(String label, bool on, VoidCallback onTap) => ChoiceChip(
+  label: Text(label),
+  selected: on,
+  showCheckmark: false,
+  selectedColor: AppColors.accent,
+  backgroundColor: AppColors.raised,
+  side: BorderSide.none,
+  labelStyle: TextStyle(color: on ? AppColors.onAccent : AppColors.text),
+  onSelected: (_) => onTap(),
+);
 
 class _SleepSheet extends StatelessWidget {
   const _SleepSheet();
@@ -659,6 +712,9 @@ class _BookmarksSheet extends StatelessWidget {
     final book = player.book;
     if (book == null) return const SizedBox.shrink();
     final marks = store.bookmarksOf(book.id);
+    String chapterAt(double t) => book.chapters.isEmpty
+        ? book.title
+        : book.chapters[book.chapterIndexAt(t)].title;
 
     Future<void> attempt(Future<void> Function() f, String failed) async {
       final nav = Navigator.of(context);
@@ -692,27 +748,10 @@ class _BookmarksSheet extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: marks.isEmpty && player.places.isEmpty
+            child: marks.isEmpty
                 ? const EmptyNote('No bookmarks in this book yet.')
                 : ListView(
                     children: [
-                      for (final p in player.places.reversed)
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                          ),
-                          leading: const Icon(Icons.undo_rounded),
-                          title: const Text('Before a jump'),
-                          subtitle: Text(
-                            '${formatClock(p)}, ${book.chapters[book.chapterIndexAt(p)].title}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onTap: () {
-                            player.goBackTo(p);
-                            Navigator.of(context).pop();
-                          },
-                        ),
                       for (final m in marks)
                         ListTile(
                           contentPadding: const EdgeInsets.only(
@@ -721,25 +760,204 @@ class _BookmarksSheet extends StatelessWidget {
                           ),
                           title: Text(
                             m.title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            [
+                              formatClock(m.time),
+                              if (chapterAt(m.time) case final c
+                                  when c != m.title)
+                                c,
+                            ].join(', '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: Text(formatClock(m.time)),
                           onTap: () {
                             player.seek(m.time);
                             Navigator.of(context).pop();
                           },
-                          trailing: IconButton(
-                            tooltip: 'Delete bookmark',
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: () => attempt(
-                              () => store.removeBookmark(m),
-                              "Couldn't delete the bookmark. Try again.",
-                            ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Write a note',
+                                icon: const Icon(Icons.edit_note_rounded),
+                                onPressed: () async {
+                                  final chapter = chapterAt(m.time);
+                                  final note = await showDialog<String>(
+                                    context: context,
+                                    builder: (_) => _NoteDialog(
+                                      m.title == chapter ? '' : m.title,
+                                    ),
+                                  );
+                                  if (note == null || !context.mounted) return;
+                                  await attempt(
+                                    () => store.renameBookmark(
+                                      m,
+                                      note.isEmpty ? chapter : note,
+                                    ),
+                                    "Notes are kept on the server, which can't be reached now.",
+                                  );
+                                },
+                              ),
+                              IconButton(
+                                tooltip: 'Delete bookmark',
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                onPressed: () => attempt(
+                                  () => store.removeBookmark(m),
+                                  "Couldn't delete the bookmark. Try again.",
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                     ],
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoteDialog extends StatefulWidget {
+  const _NoteDialog(this.note);
+  final String note;
+  @override
+  State<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends State<_NoteDialog> {
+  late final _text = TextEditingController(text: widget.note);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Note'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      minLines: 2,
+      maxLines: 5,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(
+        hintText: 'Why you marked this place',
+        fillColor: AppColors.raised,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _text.text.trim()),
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+/// Every place the listener has been in this book. Tapping one goes to where
+/// that listening ended.
+class _HistorySheet extends StatefulWidget {
+  const _HistorySheet();
+  @override
+  State<_HistorySheet> createState() => _HistorySheetState();
+}
+
+class _HistorySheetState extends State<_HistorySheet> {
+  List<Stretch> _elsewhere = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final player = context.read<PlayerController>();
+    try {
+      final list = await player.history.elsewhere(player.book!.id);
+      if (mounted) setState(() => _elsewhere = list);
+    } catch (_) {
+      // Offline: this device's own listening is still there.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerController>();
+    final book = player.book;
+    if (book == null) return const SizedBox.shrink();
+    final text = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final all = [...player.history.here, ..._elsewhere]
+      ..sort((a, b) => b.endedAt.compareTo(a.endedAt));
+    String clock(DateTime d) => TimeOfDay.fromDateTime(d).format(context);
+    final rows = <Widget>[];
+    String? day;
+    for (final s in all) {
+      final d = formatDay(s.endedAt, now);
+      if (d != day) {
+        day = d;
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 2),
+            child: Text(
+              d,
+              style: text.titleSmall?.copyWith(color: AppColors.muted),
+            ),
+          ),
+        );
+      }
+      rows.add(
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+          title: Text(
+            book.chapters.isEmpty
+                ? book.title
+                : book.chapters[book.chapterIndexAt(s.to)].title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            '${formatClock(s.from)} to ${formatClock(s.to)}'
+            '${s.elsewhere ? ', on another device' : ''}',
+          ),
+          trailing: Text('${clock(s.startedAt)} – ${clock(s.endedAt)}'),
+          onTap: () {
+            player.seek(s.to);
+            Navigator.of(context).pop();
+          },
+        ),
+      );
+    }
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .7,
+      child: Column(
+        children: [
+          const _SheetTitle('History'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Tap to continue from where that listening ended.',
+                style: text.bodyMedium?.copyWith(color: AppColors.muted),
+              ),
+            ),
+          ),
+          Expanded(
+            child: rows.isEmpty
+                ? const EmptyNote('Your listening to this book appears here.')
+                : ListView(children: rows),
           ),
         ],
       ),

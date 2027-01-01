@@ -13,6 +13,7 @@ class TransferRequest {
     required this.token,
     required this.folder,
     required this.filename,
+    this.byItself = false,
   });
   final String bookId;
   final String bookTitle;
@@ -24,6 +25,9 @@ class TransferRequest {
   /// app is updated.
   final String folder;
   final String filename;
+
+  /// Whether the app chose it, so it must not cost mobile data.
+  final bool byItself;
 }
 
 enum TransferState { running, complete, failed, cancelled }
@@ -156,7 +160,7 @@ class BackgroundTransfers implements Transfers {
   @override
   Future<bool> add(List<TransferRequest> files) async {
     await start();
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid && !files.every((f) => f.byItself)) {
       // Downloads work without it, but show nothing outside the app.
       const type = PermissionType.notifications;
       final p = _downloader.permissions;
@@ -175,8 +179,9 @@ class BackgroundTransfers implements Transfers {
           group: _group,
           updates: Updates.statusAndProgress,
           retries: 5,
-          transferHints: const {
-            TransferHint.userInitiated,
+          requiresWiFi: f.byItself,
+          transferHints: {
+            if (!f.byItself) TransferHint.userInitiated,
             TransferHint.largeFile,
           },
           displayName: f.bookTitle,

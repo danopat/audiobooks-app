@@ -343,4 +343,94 @@ void main() {
     expect(find.textContaining('Fill in'), findsOneWidget);
     await picture(t, 'login');
   });
+
+  testWidgets('notes on bookmarks, history and sound', (t) async {
+    final model = await start(t);
+    await settle(t);
+    await t.tap(find.textContaining('Resume, '));
+    await settle(t);
+    final player = model.session!.player;
+    final began = DateTime.now();
+    for (var i = 0; i < 90; i++) {
+      engine.moveTo(engine.position + 1);
+      player.history.reach(engine.position);
+    }
+    player.history.here; // Too short by the clock to be shown.
+    server.sessions['tablet'] = {
+      'libraryItemId': 'moby-dick',
+      'deviceInfo': {'deviceId': 'tablet'},
+      'startTime': 20000,
+      'currentTime': 33480,
+      'timeListening': 13480,
+      'startedAt': began
+          .subtract(const Duration(hours: 30))
+          .millisecondsSinceEpoch,
+      'updatedAt': began
+          .subtract(const Duration(hours: 26))
+          .millisecondsSinceEpoch,
+    };
+    await t.tap(find.text('Now playing'));
+    await settle(t);
+    await t.tap(find.text('Bookmarks'));
+    await settle(t);
+    await t.tap(find.textContaining('Add at'));
+    await settle(t);
+    await t.tap(find.byTooltip('Write a note'));
+    await settle(t);
+    await t.enterText(find.byType(TextField), 'The whale is first seen');
+    await settle(t);
+    await picture(t, 'note');
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(find.text('The whale is first seen'), findsOneWidget);
+    expect(server.bookmarks.single['title'], 'The whale is first seen');
+    await picture(t, 'bookmarks');
+    await t.tapAt(const Offset(200, 60));
+    await settle(t);
+    await t.tap(find.text('History'));
+    await settle(t);
+    expect(find.textContaining('on another device'), findsOneWidget);
+    await picture(t, 'history');
+    await t.tap(find.textContaining('on another device'));
+    await settle(t);
+    expect(engine.position, 33480);
+    await t.tap(find.text('Speed'));
+    await settle(t);
+    await t.tap(find.text('Louder'));
+    await settle(t);
+    expect(engine.boost, 4);
+    await picture(t, 'sound');
+    await finish(t, model);
+  });
+
+  testWidgets('listening statistics', (t) async {
+    final now = DateTime.now();
+    for (var i = 0; i < 300; i++) {
+      final d = DateTime(now.year, now.month, now.day - i);
+      if (i % 9 == 4) continue;
+      server.days['${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}'] =
+          1200 + (i * 7919) % 7000;
+    }
+    server.listenedTo = {
+      for (final (i, title) in const ['Moby-Dick', 'Dracula'].indexed)
+        title: {
+          'id': title.toLowerCase(),
+          'timeListening': 50000 - i * 20000,
+          'mediaMetadata': {'title': title},
+        },
+    };
+    final model = await start(t);
+    await settle(t);
+    await t.tap(find.byTooltip('Stats and settings'));
+    await settle(t);
+    await t.tap(find.text('More about your listening'));
+    await settle(t);
+    expect(find.textContaining('Today: '), findsOneWidget);
+    expect(find.text('4'), findsOneWidget); // days in a row
+    await picture(t, 'stats-week');
+    await t.tap(find.text('12 months'));
+    await settle(t);
+    await picture(t, 'stats-year');
+    await finish(t, model);
+  });
 }

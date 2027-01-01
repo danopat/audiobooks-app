@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/api/models.dart';
 import 'package:audiobooks_app/data/downloads.dart';
+import 'package:audiobooks_app/data/history.dart';
 import 'package:audiobooks_app/data/json_store.dart';
 import 'package:audiobooks_app/data/library_store.dart';
 import 'package:audiobooks_app/data/progress_sync.dart';
@@ -25,6 +26,7 @@ void main() {
   late FakeTransfers transfers;
   late ProgressSync sync;
   late Settings settings;
+  late History history;
   late StreamController<void> shakes;
   var now = DateTime(2026, 12, 29, 20);
 
@@ -52,7 +54,12 @@ void main() {
     transfers = FakeTransfers(dir);
     downloads = Downloads(client, store, transfers, dir);
     await downloads.load();
-    sync = ProgressSync(client, store, now: () => now);
+    sync = ProgressSync(
+      client,
+      store,
+      device: const {'deviceId': 'this-phone'},
+      now: () => now,
+    );
     settings = Settings(await SharedPreferences.getInstance());
     shakes = StreamController<void>.broadcast(sync: true);
     player = PlayerController(
@@ -62,6 +69,12 @@ void main() {
       downloads: downloads,
       sync: sync,
       settings: settings,
+      history: history = History(
+        client,
+        store,
+        deviceId: 'this-phone',
+        now: () => now,
+      ),
       shakes: () => shakes.stream,
       now: () => now,
     );
@@ -400,5 +413,64 @@ void main() {
     expect(engine.speed, 1);
     await player.open(book);
     expect(engine.speed, 1.5);
+  });
+
+  test('history keeps the place before every jump', () async {
+    await player.open(book); // at 1280
+    listen(60);
+    await player.back(); // 15 seconds: still the same stretch
+    listen(40);
+    await player.seek(3000);
+    listen(4); // noticed at once
+    await player.goBackTo(1365);
+    listen(30);
+    await player.seek(100);
+    listen(20);
+    expect(
+      [for (final s in history.here) (s.from, s.to)],
+      [(101, 120), (1366, 1395), (1281, 1365)],
+    );
+  });
+
+  test('history survives a restart and adds other devices', () async {
+    await player.open(book);
+    listen(30);
+    await player.pause();
+    server.sessions['other'] = {
+      'libraryItemId': 'dracula',
+      'deviceInfo': {'deviceId': 'tablet'},
+      'startTime': 10,
+      'currentTime': 500,
+      'timeListening': 490,
+      'startedAt': 1000,
+      'updatedAt': 491000,
+    };
+    server.sessions['mine'] = {
+      ...server.sessions['other']!,
+      'deviceInfo': {'deviceId': 'this-phone'},
+    };
+    await filesWritten();
+    final again = History(
+      AbsClient(testAccount, httpClient: server.client),
+      JsonStore(dir),
+      deviceId: 'this-phone',
+      now: () => now,
+    );
+    await again.open('dracula');
+    expect(again.here.single.to, 1310);
+    final other = await again.elsewhere('dracula');
+    expect(other.single.to, 500);
+  });
+
+  test('louder voices belong to one book', () async {
+    await player.open(book);
+    player.setBoost(8);
+    expect(engine.boost, 8);
+    await player.open(Book.fromJson(emma));
+    expect(engine.boost, 0);
+    await player.open(book);
+    expect(engine.boost, 8);
+    settings.setShortenPauses(true);
+    expect(engine.shorten, isTrue);
   });
 }
