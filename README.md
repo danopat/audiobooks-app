@@ -11,13 +11,18 @@ An app for Android and iPhone to listen to audiobooks from your own
   progress bar do nothing, and after a jump one tap goes back.
 - **Sleep timer** for minutes or the end of a chapter. It fades out, and a
   shake gives more time.
+- **History** of every place you listened to in a book, on any device. A tap
+  continues from there.
+- **Louder voices** for quiet recordings, and on Android shorter pauses.
+- **Notes** on bookmarks, and **statistics** by day and month.
 - **Series and authors** have their own pages, with the next book one tap away.
 - **Home screen widget** that resumes your book without opening the app.
 - **CarPlay** code is included, but needs Apple's approval: see
   [docs/iphone.md](docs/iphone.md).
 - **Library** by book, series or author, with search as you type.
 - **Offline.** Download books, also while the app is in the background or
-  closed. Listening done without a connection is sent to the server later.
+  closed. The next one in a series comes by itself over Wi-Fi, and finished ones
+  go after a day. Listening done without a connection is sent to the server later.
 - **In step with your other devices.** Position, finished books, bookmarks and
   listening time live on the server.
 
@@ -52,7 +57,9 @@ flutter test
 ```
 
 `test/live_server_test.dart` runs only when pointed at a real test server; the
-command is at the top of the file. To save pictures of the screens in
+command is at the top of the file. `tool/phone_test.py` uses the
+app on an Android emulator with a real server, as the Phone workflow does for
+each pull request. To save pictures of the screens in
 `build/screens`, run:
 
 ```
