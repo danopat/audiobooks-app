@@ -156,7 +156,7 @@ def read_media():
 
 def sounding():
     """Whether Android's mixer has a started player that belongs to the app."""
-    uid = re.search(r"userId=(\d+)", shell(f"dumpsys package {APP}"))[1]
+    uid = re.search(r"uid:(\d+)", shell(f"pm list packages -U {APP}"))[1]
     dump = shell("dumpsys audio")
     return bool(re.search(rf"u/pid:{uid}/\d+.*state:started", dump))
 
@@ -499,12 +499,11 @@ def _():
     adb("emu", "network", "speed", "15000:15000")
     tap("Dracula")
     tap("^Download")
-    time.sleep(5)
-    shot("downloading")
     shell("input keyevent 3")
-    time.sleep(3)
-    note = shell("dumpsys notification --noredact")
-    notified = "Downloading audiobooks" in note
+    notified = False
+    for _ in range(12):
+        note = shell("dumpsys notification --noredact")
+        notified = notified or "Downloading audiobooks" in note
     files = f"ls -l /data/data/{APP}/files/books/*/"
     until("both files", lambda: shell(files + " | grep -c mp3").strip() == "2", 240)
     adb("emu", "network", "speed", "full")

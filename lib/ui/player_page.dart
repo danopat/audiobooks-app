@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../data/history.dart';
 import '../data/library_store.dart';
 import '../data/settings.dart';
+import '../phone/edge_gestures.dart';
 import '../player/player_controller.dart';
 import 'format.dart';
 import 'theme.dart';
@@ -299,35 +300,37 @@ class _ChapterSliderState extends State<_ChapterSlider> {
       );
       return Column(
         children: [
-          SliderTheme(
-            data: const SliderThemeData(
-              trackHeight: 8,
-              activeTrackColor: AppColors.accent,
-              inactiveTrackColor: AppColors.track,
-              thumbColor: AppColors.text,
-              padding: EdgeInsets.symmetric(vertical: 16),
-              // The knob can be grabbed this far from its middle. A quick drag
-              // has already moved some way before it counts as one.
-              overlayShape: RoundSliderOverlayShape(overlayRadius: 40),
-              overlayColor: Color(0x00000000),
-              trackShape: RoundedRectSliderTrackShape(),
-              thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
-            ),
-            child: Slider(
-              // A stray tap on the bar must not move the book.
-              allowedInteraction: SliderInteraction.slideThumb,
-              value: at,
-              max: length,
-              semanticFormatterCallback: (v) =>
-                  '${formatClock(v)} of ${formatClock(length)}',
-              onChanged: c == null
-                  ? null
-                  : (v) => setState(() => _dragging = v),
-              onChangeEnd: (v) {
-                setState(() => _dragging = null);
-                // Stay inside the chapter when dragged to its very end.
-                widget.player.seek(c!.start + min(v, length - .5));
-              },
+          KeepFromBack(
+            child: SliderTheme(
+              data: const SliderThemeData(
+                trackHeight: 8,
+                activeTrackColor: AppColors.accent,
+                inactiveTrackColor: AppColors.track,
+                thumbColor: AppColors.text,
+                padding: EdgeInsets.symmetric(vertical: 16),
+                // The knob can be grabbed this far from its middle. A quick drag
+                // has already moved some way before it counts as one.
+                overlayShape: RoundSliderOverlayShape(overlayRadius: 40),
+                overlayColor: Color(0x00000000),
+                trackShape: RoundedRectSliderTrackShape(),
+                thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
+              ),
+              child: Slider(
+                // A stray tap on the bar must not move the book.
+                allowedInteraction: SliderInteraction.slideThumb,
+                value: at,
+                max: length,
+                semanticFormatterCallback: (v) =>
+                    '${formatClock(v)} of ${formatClock(length)}',
+                onChanged: c == null
+                    ? null
+                    : (v) => setState(() => _dragging = v),
+                onChangeEnd: (v) {
+                  setState(() => _dragging = null);
+                  // Stay inside the chapter when dragged to its very end.
+                  widget.player.seek(c!.start + min(v, length - .5));
+                },
+              ),
             ),
           ),
           Row(

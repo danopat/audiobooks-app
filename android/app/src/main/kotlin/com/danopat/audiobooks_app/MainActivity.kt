@@ -1,6 +1,8 @@
 package com.danopat.audiobooks_app
 
 import android.content.Context
+import android.graphics.Rect
+import android.os.Build
 import android.os.PowerManager
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -23,6 +25,25 @@ class MainActivity : AudioServiceActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.danopat.audiobooks_app/gestures",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "keepFromBack") {
+                keepFromBack(call.arguments<List<Int>?>())
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    /** An area where a drag from the edge of the screen must not mean Back. */
+    private fun keepFromBack(area: List<Int>?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        window.decorView.systemGestureExclusionRects =
+            if (area == null) emptyList()
+            else listOf(Rect(area[0], area[1], area[2], area[3]))
     }
 
     override fun onDestroy() {
