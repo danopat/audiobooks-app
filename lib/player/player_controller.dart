@@ -338,9 +338,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// Moves because the listener, or their pocket, asked for it.
-  Future<void> seek(double to) async {
+  ///
+  /// A [deliberate] jump offers the way back to right here, even soon after
+  /// other jumps.
+  Future<void> seek(double to, {bool deliberate = false}) async {
     final b = book;
     if (b == null || !_opened) return;
+    if (deliberate) _runFrom = null;
     _noteJump(position.value, to.clamp(0, b.duration).toDouble());
     await _moveTo(to);
     notifyListeners();

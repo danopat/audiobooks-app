@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../api/models.dart';
 import '../data/history.dart';
 import '../data/library_store.dart';
 import '../data/settings.dart';
@@ -283,6 +285,16 @@ class _ChapterSlider extends StatefulWidget {
 
 class _ChapterSliderState extends State<_ChapterSlider> {
   double? _dragging;
+  bool _grabbed = false;
+
+  void _drop(Chapter? c, double length) {
+    final to = _dragging;
+    _grabbed = false;
+    if (to == null || c == null) return;
+    setState(() => _dragging = null);
+    // Stay inside the chapter when dragged to its very end.
+    widget.player.seek(c.start + min(to, length - .5));
+  }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -301,36 +313,60 @@ class _ChapterSliderState extends State<_ChapterSlider> {
       return Column(
         children: [
           KeepFromBack(
-            child: SliderTheme(
-              data: const SliderThemeData(
-                trackHeight: 8,
-                activeTrackColor: AppColors.accent,
-                inactiveTrackColor: AppColors.track,
-                thumbColor: AppColors.text,
-                padding: EdgeInsets.symmetric(vertical: 16),
-                // The knob can be grabbed this far from its middle. A quick drag
-                // has already moved some way before it counts as one.
-                overlayShape: RoundSliderOverlayShape(overlayRadius: 40),
-                overlayColor: Color(0x00000000),
-                trackShape: RoundedRectSliderTrackShape(),
-                thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
-              ),
-              child: Slider(
-                // A stray tap on the bar must not move the book.
-                allowedInteraction: SliderInteraction.slideThumb,
-                value: at,
-                max: length,
-                semanticFormatterCallback: (v) =>
-                    '${formatClock(v)} of ${formatClock(length)}',
-                onChanged: c == null
-                    ? null
-                    : (v) => setState(() => _dragging = v),
-                onChangeEnd: (v) {
-                  setState(() => _dragging = null);
-                  // Stay inside the chapter when dragged to its very end.
-                  widget.player.seek(c!.start + min(v, length - .5));
-                },
-              ),
+            child: Stack(
+              children: [
+                SliderTheme(
+                  data: const SliderThemeData(
+                    trackHeight: 8,
+                    activeTrackColor: AppColors.accent,
+                    inactiveTrackColor: AppColors.track,
+                    thumbColor: AppColors.text,
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    trackShape: RoundedRectSliderTrackShape(),
+                    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10),
+                  ),
+                  child: Slider(
+                    // A stray tap on the bar must not move the book.
+                    allowedInteraction: SliderInteraction.slideThumb,
+                    value: at,
+                    max: length,
+                    semanticFormatterCallback: (v) =>
+                        '${formatClock(v)} of ${formatClock(length)}',
+                    onChanged: c == null
+                        ? null
+                        : (v) => setState(() => _dragging = v),
+                    onChangeEnd: (_) => _drop(c, length),
+                  ),
+                ),
+                // Its own handling of the finger, because the slider forgets where
+                // a quick drag began and then misses the knob.
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (_, box) => GestureDetector(
+                      excludeFromSemantics: true,
+                      behavior: HitTestBehavior.opaque,
+                      dragStartBehavior: DragStartBehavior.down,
+                      onHorizontalDragDown: (d) => _grabbed =
+                          c != null &&
+                          (d.localPosition.dx - at / length * box.maxWidth)
+                                  .abs() <=
+                              36,
+                      onHorizontalDragUpdate: (d) {
+                        if (!_grabbed) return;
+                        setState(
+                          () => _dragging =
+                              ((_dragging ?? at) +
+                                      d.primaryDelta! / box.maxWidth * length)
+                                  .clamp(0, length)
+                                  .toDouble(),
+                        );
+                      },
+                      onHorizontalDragEnd: (_) => _drop(c, length),
+                      onHorizontalDragCancel: () => _grabbed = false,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Row(
@@ -942,7 +978,7 @@ class _HistorySheetState extends State<_HistorySheet> {
           ),
           trailing: Text('${clock(s.startedAt)} – ${clock(s.endedAt)}'),
           onTap: () {
-            player.seek(s.to);
+            player.seek(s.to, deliberate: true);
             Navigator.of(context).pop();
           },
         ),

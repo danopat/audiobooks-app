@@ -194,12 +194,12 @@ void main() {
       bar.left + bar.width * (9.3 * 3600 - 3 * 24.5 * 450) / (24.5 * 450),
       bar.center.dy,
     );
-    // Caught a little beside its middle, in one quick move.
-    await t.timedDragFrom(
-      knob + const Offset(10, 0),
-      const Offset(150, 0),
-      const Duration(milliseconds: 100),
-    );
+    // Caught a little beside its middle. A busy phone reports a quick drag in
+    // a few big steps.
+    final finger = await t.startGesture(knob + const Offset(10, 0));
+    await finger.moveBy(const Offset(100, 0));
+    await finger.moveBy(const Offset(50, 0));
+    await finger.up();
     await settle(t);
     expect(engine.position, greaterThan(9.3 * 3600 + 1000));
     await t.tap(find.textContaining('Go back to').last);
