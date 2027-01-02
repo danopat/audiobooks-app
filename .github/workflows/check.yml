@@ -1,0 +1,43 @@
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.50.4
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get Flutter
+        run: |
+          git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+  # Without signing, so the result can't be installed. It shows that the
+  # iPhone app, its widget and the CarPlay code compile.
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get Flutter
+        run: |
+          git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: The volume boost works on a real recording
+        run: |
+          swiftc -o "$RUNNER_TEMP/boost" ios/Runner/VoiceBoost.swift tool/voice_boost_test/main.swift
+          "$RUNNER_TEMP/boost"
+      - run: flutter build ios --release --no-codesign
+      - name: The widget is inside the app
+        run: ls build/ios/iphoneos/Runner.app/PlugIns/ResumeWidgetExtension.appex

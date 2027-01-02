@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Your current book, with a button to resume it</string>
+    <string name="widget_empty">Open the app to pick a book</string>
+    <string name="widget_play">Resume</string>
+    <string name="widget_pause">Pause</string>
+</resources>
