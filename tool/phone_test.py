@@ -305,15 +305,20 @@ def _():
 
 @step("Tap on the bar does not jump, dragging its knob does")
 def _():
-    bar = next(n for n in nodes() if n.get("class") == "android.widget.SeekBar")
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", bar.get("bounds")))
-    y = (y1 + y2) // 2
+    # Flutter reports only the knob of a slider, not the whole bar.
+    def knob():
+        return center(
+            next(n for n in nodes() if n.get("class") == "android.widget.SeekBar")
+        )
+
+    width = int(re.findall(r"(\d+)x\d+", shell("wm size"))[-1])
+    _, y = knob()
     before = media()["position"]
-    shell(f"input tap {x1 + (x2 - x1) * 3 // 4} {y}")
+    shell(f"input tap {width * 3 // 4} {y}")
     time.sleep(2)
     near(media()["position"], before + 3, 5, "position after a tap")
-    knob = x1 + (x2 - x1) * (media()["position"] / 300)
-    shell(f"input swipe {int(knob) + 4} {y} {(x1 + x2) // 2} {y} 700")
+    x, y = knob()
+    shell(f"input swipe {x} {y} {width // 2} {y} 400")
     time.sleep(3)
     near(media()["position"], 150, 20, "position after dragging to the middle")
 
