@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../api/abs_client.dart';
 import '../app.dart';
 import 'theme.dart';
+import 'web_links.dart';
 import 'widgets.dart';
 
 class LoginPage extends StatefulWidget {
@@ -155,6 +156,13 @@ class _LoginPageState extends State<LoginPage> {
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       child: Text(_busy ? 'Connecting' : 'Sign in'),
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => openWebPage(context, privacyPage),
+                        child: const Text('Privacy policy'),
+                      ),
                     ),
                   ],
                 ),

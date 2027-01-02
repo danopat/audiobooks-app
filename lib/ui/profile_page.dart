@@ -12,6 +12,7 @@ import '../player/player_controller.dart';
 import 'format.dart';
 import 'stats_page.dart';
 import 'theme.dart';
+import 'web_links.dart';
 import 'widgets.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -210,6 +211,21 @@ class _ProfilePageState extends State<ProfilePage> {
                 style: text.bodyMedium?.copyWith(color: AppColors.muted),
               ),
             ),
+            const _Section('About'),
+            for (final (title, page) in [
+              ('Help', helpPage),
+              ('Privacy policy', privacyPage),
+            ])
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: gutter),
+                title: Text(title),
+                trailing: const Icon(
+                  Icons.open_in_new_rounded,
+                  size: 20,
+                  color: AppColors.muted,
+                ),
+                onTap: () => openWebPage(context, page),
+              ),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
