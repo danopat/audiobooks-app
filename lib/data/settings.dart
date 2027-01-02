@@ -22,6 +22,8 @@ class Settings extends ChangeNotifier {
   Settings(this._prefs) {
     _speeds = (jsonDecode(_prefs.getString('speeds') ?? '{}') as Map)
         .cast<String, num>();
+    _boosts = (jsonDecode(_prefs.getString('boosts') ?? '{}') as Map)
+        .cast<String, num>();
     if (_prefs.getString('deviceId') == null) {
       _prefs.setString('deviceId', const Uuid().v4());
     }
@@ -29,6 +31,7 @@ class Settings extends ChangeNotifier {
 
   final SharedPreferences _prefs;
   late final Map<String, num> _speeds;
+  late final Map<String, num> _boosts;
 
   int get skipBack => _prefs.getInt('skipBack') ?? 15;
   int get skipForward => _prefs.getInt('skipForward') ?? 30;
@@ -51,6 +54,27 @@ class Settings extends ChangeNotifier {
     _prefs.setString('speeds', jsonEncode(_speeds));
     notifyListeners();
   }
+
+  /// How much louder than recorded a book plays, in decibels.
+  double boostOf(String? bookId) => (_boosts[bookId] ?? 0).toDouble();
+  void setBoost(String? bookId, double boost) {
+    if (bookId == null) return;
+    _boosts[bookId] = boost;
+    _set(() => _prefs.setString('boosts', jsonEncode(_boosts)));
+  }
+
+  bool get shortenPauses => _prefs.getBool('shortenPauses') ?? false;
+  void setShortenPauses(bool v) =>
+      _set(() => _prefs.setBool('shortenPauses', v));
+
+  /// Whether the next book of a series downloads by itself.
+  bool get downloadNext => _prefs.getBool('downloadNext') ?? true;
+  void setDownloadNext(bool v) => _set(() => _prefs.setBool('downloadNext', v));
+
+  /// Whether the download of a finished book is removed by itself.
+  bool get removeFinished => _prefs.getBool('removeFinished') ?? true;
+  void setRemoveFinished(bool v) =>
+      _set(() => _prefs.setBool('removeFinished', v));
 
   void setDefaultSpeed(double v) => _set(() => _prefs.setDouble('speed', v));
   void setSkipBack(int v) => _set(() => _prefs.setInt('skipBack', v));
@@ -90,7 +114,7 @@ class Settings extends ChangeNotifier {
   Map<String, dynamic> get device => {
     'deviceId': _prefs.getString('deviceId'),
     'clientName': 'Audiobooks app',
-    'clientVersion': '0.4.0',
+    'clientVersion': '0.5.0',
     'manufacturer': '',
     'model': Platform.isIOS
         ? 'iPhone'

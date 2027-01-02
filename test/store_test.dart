@@ -109,6 +109,45 @@ void main() {
           at('a-study-in-scarlet', 0, 4.7, 3, finished: true),
         ],
       );
+      final today = DateTime.now();
+      for (var i = 0; i < 30; i++) {
+        if (i % 9 == 4) continue;
+        final d = DateTime(today.year, today.month, today.day - i);
+        server.days['${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}'] =
+            1200 + (i * 7919) % 7000;
+      }
+      server.listenedTo = {
+        for (final (i, title) in const [
+          'Moby-Dick',
+          'Dracula',
+          'The Time Machine',
+        ].indexed)
+          title: {
+            'id': title.toLowerCase(),
+            'timeListening': 33480 - i * 11000,
+            'mediaMetadata': {'title': title},
+          },
+      };
+      for (final (i, (from, to)) in const [
+        (30600, 33480),
+        (26100, 30600),
+        (22800, 26100),
+        (18000, 22800),
+        (14700, 18000),
+      ].indexed) {
+        final end = today.subtract(Duration(hours: 9 + i * 23));
+        server.sessions['$i'] = {
+          'libraryItemId': 'moby-dick',
+          'deviceInfo': {'deviceId': 'tablet'},
+          'startTime': from,
+          'currentTime': to,
+          'timeListening': to - from,
+          'startedAt': end
+              .subtract(Duration(seconds: to - from))
+              .millisecondsSinceEpoch,
+          'updatedAt': end.millisecondsSinceEpoch,
+        };
+      }
       t.view.devicePixelRatio = 3;
       t.view.physicalSize = size * 3;
       t.view.padding = FakeViewPadding(top: top * 3, bottom: bottom * 3);
@@ -142,6 +181,15 @@ void main() {
       await t.pumpWidget(AudiobooksApp(model: model));
       await settle();
       await picture('listening');
+      await t.tap(find.byTooltip('Stats and settings'));
+      await settle();
+      await t.tap(find.text('More about your listening'));
+      await settle();
+      await picture('stats');
+      for (var i = 0; i < 2; i++) {
+        await t.tap(find.byType(BackButton).last);
+        await settle();
+      }
       await t.tap(find.text('Library'));
       await settle();
       await picture('library');
@@ -160,6 +208,11 @@ void main() {
       await t.tap(find.text('Sleep'));
       await settle();
       await picture('sleep');
+      await t.tapAt(const Offset(100, 100));
+      await settle();
+      await t.tap(find.text('History'));
+      await settle();
+      await picture('history');
       await t.tapAt(const Offset(100, 100));
       await settle();
       await t.tap(find.text('Chapters'));

@@ -21,6 +21,7 @@
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		8FE9C3E39D0A62C538B903A4 /* ResumeWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E54AF9514395F46ECED31F58 /* ResumeWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		93DC723E324CF1C83AE185BE /* PhoneBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56478BB4C4D738A063C84E83 /* PhoneBridge.swift */; };
+		93DC723E324CF1C83AE185C0 /* VoiceBoost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56478BB4C4D738A063C84E85 /* VoiceBoost.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
@@ -78,6 +79,7 @@
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		56478BB4C4D738A063C84E83 /* PhoneBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhoneBridge.swift; sourceTree = "<group>"; };
+		56478BB4C4D738A063C84E85 /* VoiceBoost.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceBoost.swift; sourceTree = "<group>"; };
 		5F713F3F68D574EC97C2AB96 /* ResumeWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ResumeWidget.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -204,6 +206,7 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				56478BB4C4D738A063C84E83 /* PhoneBridge.swift */,
+				56478BB4C4D738A063C84E85 /* VoiceBoost.swift */,
 				31CE802826D11A55AF3337A8 /* CarPlaySceneDelegate.swift */,
 				EC0AC2A688DB17D417EE827B /* Runner.entitlements */,
 				BD23D2166CC4475BD243EA24 /* RunnerCarPlay.entitlements */,
@@ -398,6 +401,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				93DC723E324CF1C83AE185BE /* PhoneBridge.swift in Sources */,
+				93DC723E324CF1C83AE185C0 /* VoiceBoost.swift in Sources */,
 				BADEEA5B295825790311F961 /* CarPlaySceneDelegate.swift in Sources */,
 				6D0C5D467087297BB7B42F58 /* PlaybackToggle.swift in Sources */,
 			);

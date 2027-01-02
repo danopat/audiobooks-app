@@ -233,6 +233,7 @@ class Progress {
     required this.duration,
     required this.isFinished,
     required this.lastUpdate,
+    this.finishedAt,
     this.hidden = false,
   });
   final String itemId;
@@ -240,6 +241,9 @@ class Progress {
   final double duration;
   final bool isFinished;
   final int lastUpdate;
+
+  /// Null for a book finished on this device until the server answers.
+  final int? finishedAt;
   final bool hidden;
 
   double get fraction => isFinished
@@ -257,6 +261,7 @@ class Progress {
     duration: _num(j['duration']),
     isFinished: j['isFinished'] == true,
     lastUpdate: _int(j['lastUpdate']),
+    finishedAt: j['finishedAt'] == null ? null : _int(j['finishedAt']),
     hidden: j['hideFromContinueListening'] == true,
   );
   Map<String, dynamic> toJson() => {
@@ -265,6 +270,7 @@ class Progress {
     'duration': duration,
     'isFinished': isFinished,
     'lastUpdate': lastUpdate,
+    'finishedAt': finishedAt,
     'hideFromContinueListening': hidden,
   };
 }
@@ -289,4 +295,31 @@ class Bookmark {
     'time': time,
     'title': title,
   };
+}
+
+/// Listening that the server has on record.
+class PastSession {
+  const PastSession({
+    required this.deviceId,
+    required this.from,
+    required this.to,
+    required this.listened,
+    required this.startedAt,
+    required this.updatedAt,
+  });
+  final String deviceId;
+  final double from;
+  final double to;
+  final double listened;
+  final int startedAt;
+  final int updatedAt;
+
+  factory PastSession.fromJson(Map<String, dynamic> j) => PastSession(
+    deviceId: _str((j['deviceInfo'] as Map?)?['deviceId']),
+    from: _num(j['startTime']),
+    to: _num(j['currentTime']),
+    listened: _num(j['timeListening']),
+    startedAt: _int(j['startedAt']),
+    updatedAt: _int(j['updatedAt']),
+  );
 }

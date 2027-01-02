@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../api/abs_client.dart';
 import '../api/models.dart';
 import '../data/downloads.dart';
+import '../data/history.dart';
 import '../data/library_store.dart';
 import '../data/progress_sync.dart';
 import '../data/settings.dart';
@@ -49,6 +50,7 @@ class PlayerController extends ChangeNotifier {
     required this.downloads,
     required this.sync,
     required this.settings,
+    required this.history,
     this._shakes,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
@@ -76,6 +78,7 @@ class PlayerController extends ChangeNotifier {
   final Downloads downloads;
   final ProgressSync sync;
   final Settings settings;
+  final History history;
   final Stream<void> Function()? _shakes;
   final DateTime Function() _now;
   late final List<StreamSubscription<dynamic>> _subs;
@@ -133,6 +136,10 @@ class PlayerController extends ChangeNotifier {
   Chapter? get chapter => book == null || book!.chapters.isEmpty
       ? null
       : book!.chapters[chapterIndex];
+
+  /// How much louder than recorded the book plays, in decibels.
+  double get boost => settings.boostOf(book?.id);
+  void setBoost(double decibels) => settings.setBoost(book?.id, decibels);
   double get speed => settings.speedOf(book?.id);
   bool isCurrent(String bookId) => book?.id == bookId;
 
@@ -185,8 +192,10 @@ class PlayerController extends ChangeNotifier {
       places = settings.placesOf(full.id);
       _runFrom = null;
       _sinceJump = double.infinity;
-      if (at != null) {
-        _noteJump(library.progressOf(full.id)?.currentTime ?? 0, at);
+      unawaited(history.open(full.id));
+      final saved = library.progressOf(full.id);
+      if (at != null && saved != null && saved.inProgress) {
+        _noteJump(saved.currentTime, at);
       }
       position.value = start;
       chapterIndex = full.chapterIndexAt(start);
@@ -198,7 +207,8 @@ class PlayerController extends ChangeNotifier {
       _pausedAt = null;
       _describe();
       notifyListeners();
-      if (autoplay) await play();
+      // Paused in the meantime, from the lock screen or the widget.
+      if (autoplay && _wantsPlay) await play();
     } catch (e) {
       if (id != _loadId) return;
       loading = false;
@@ -224,6 +234,8 @@ class PlayerController extends ChangeNotifier {
       position: start,
     );
     await engine.setSpeed(speed);
+    _boost = null; // A newly made player may have forgotten it.
+    _applySettings();
     _needsReload = false;
   }
 
@@ -255,7 +267,9 @@ class PlayerController extends ChangeNotifier {
         // Another device may have played on in the meantime.
         final latest = await library.resumePosition(b);
         if (book?.id != b.id || !_wantsPlay) return;
-        if ((latest - from).abs() > 5) from = latest;
+        // Finished elsewhere says nothing about where to go on here.
+        final finished = library.progressOf(b.id)?.isFinished ?? false;
+        if (!finished && (latest - from).abs() > 5) from = latest;
       }
       from = _rewound(b, from, pause);
     }
@@ -275,6 +289,7 @@ class PlayerController extends ChangeNotifier {
         loading = false;
         notifyListeners();
       }
+      if (!_wantsPlay) return;
     } else if (from != position.value) {
       await _moveTo(from);
     }
@@ -290,9 +305,9 @@ class PlayerController extends ChangeNotifier {
         ? max(rewindAfterPause(pause), sleepWarning * 1.5)
         : rewindAfterPause(pause);
     final back = seconds * settings.rewind.factor * settings.speedOf(b.id);
-    final floor = b.chapters.isEmpty
-        ? 0.0
-        : b.chapters[b.chapterIndexAt(from)].start;
+    // A timer for the end of a chapter can stop just inside the next one.
+    final chapter = b.chapterIndexAt(_slept ? from - 1 : from);
+    final floor = b.chapters.isEmpty ? 0.0 : b.chapters[chapter].start;
     return back > 0 && from > floor
         ? (from - back).clamp(floor, from).toDouble()
         : from;
@@ -308,12 +323,28 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> toggle() => playing ? pause() : play();
 
-  void _applySettings() => engine.allowRemoteSeek(settings.lockScreenSeek);
+  double? _boost;
+  bool? _shorten;
+  void _applySettings() {
+    engine.allowRemoteSeek(settings.lockScreenSeek);
+    if (boost != _boost) {
+      _boost = boost;
+      unawaited(engine.setBoost(boost));
+    }
+    if (settings.shortenPauses != _shorten) {
+      _shorten = settings.shortenPauses;
+      unawaited(engine.setShortenPauses(settings.shortenPauses));
+    }
+  }
 
   /// Moves because the listener, or their pocket, asked for it.
-  Future<void> seek(double to) async {
+  ///
+  /// A [deliberate] jump offers the way back to right here, even soon after
+  /// other jumps.
+  Future<void> seek(double to, {bool deliberate = false}) async {
     final b = book;
     if (b == null || !_opened) return;
+    if (deliberate) _runFrom = null;
     _noteJump(position.value, to.clamp(0, b.duration).toDouble());
     await _moveTo(to);
     notifyListeners();
@@ -339,8 +370,12 @@ class PlayerController extends ChangeNotifier {
     } else if (!far && _runNoted) {
       places = places.sublist(0, places.length - 1);
     }
+    if (far) {
+      _sinceJump = 0;
+    } else if (_runNoted) {
+      _sinceJump = double.infinity; // Back by hand.
+    }
     _runNoted = far;
-    _sinceJump = far ? 0 : double.infinity;
     settings.setPlaces(book!.id, places);
   }
 
@@ -356,8 +391,9 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stops offering the way back. The place stays in the bookmarks list.
+  /// Stops offering the way back. The place stays in the history.
   void dismissReturn() {
+    _runFrom = null; // Or the next press would offer it again.
     _sinceJump = double.infinity;
     notifyListeners();
   }
@@ -484,6 +520,7 @@ class PlayerController extends ChangeNotifier {
       }
       _recordIfMoved();
       unawaited(sync.flush());
+      unawaited(history.save());
     }
     notifyListeners();
   }
@@ -530,8 +567,10 @@ class PlayerController extends ChangeNotifier {
     if (last != null && !buffering) {
       _record((now.difference(last).inMilliseconds / 1000).clamp(0, 5));
     }
+    if (!buffering) history.reach(position.value);
     if (++_sinceFlush >= 15) {
       _sinceFlush = 0;
+      unawaited(history.save());
       unawaited(sync.flush());
     }
     final s = sleep;

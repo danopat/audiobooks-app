@@ -359,6 +359,25 @@ class AbsClient {
     body: {'time': time, 'title': title},
   );
 
+  Future<void> renameBookmark(String itemId, double time, String title) =>
+      _json(
+        'PATCH',
+        '/api/me/item/$itemId/bookmark',
+        body: {'time': time, 'title': title},
+      );
+
+  /// The latest listening to one book, on all devices.
+  Future<List<PastSession>> sessions(String itemId) async {
+    final j = await _json(
+      'GET',
+      '/api/me/item/listening-sessions/$itemId?itemsPerPage=50',
+    ) as Map<String, dynamic>;
+    return [
+      for (final s in (j['sessions'] as List?) ?? const [])
+        PastSession.fromJson(s as Map<String, dynamic>),
+    ];
+  }
+
   Future<void> removeBookmark(String itemId, double time) => _json(
     'DELETE',
     '/api/me/item/$itemId/bookmark/${time == time.roundToDouble() ? time.round() : time}',

@@ -8,7 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import 'api/abs_client.dart';
+import 'data/auto_downloads.dart';
 import 'data/downloads.dart';
+import 'data/history.dart';
 import 'data/json_store.dart';
 import 'data/library_store.dart';
 import 'data/progress_sync.dart';
@@ -55,12 +57,14 @@ class UserSession {
     required this.downloads,
     required this.sync,
     required this.player,
+    required this.keeper,
   });
   final AbsClient client;
   final LibraryStore library;
   final Downloads downloads;
   final ProgressSync sync;
   final PlayerController player;
+  final AutoDownloads keeper;
 }
 
 class AppModel extends ChangeNotifier {
@@ -97,6 +101,7 @@ class AppModel extends ChangeNotifier {
       final same =
           old.client.account.userId == account.userId &&
           old.client.server == account.server;
+      old.keeper.stop();
       await old.player.close();
       await old.sync.save();
       old.player.dispose();
@@ -122,22 +127,34 @@ class AppModel extends ChangeNotifier {
     );
     final library = LibraryStore(client, store);
     final downloads = Downloads(client, store, transfers, dir);
-    final sync = ProgressSync(client, store);
+    final sync = ProgressSync(client, store, device: settings.device);
     await Future.wait([library.loadCached(), downloads.load(), sync.load()]);
+    final player = PlayerController(
+      engine: engine,
+      client: client,
+      library: library,
+      downloads: downloads,
+      sync: sync,
+      settings: settings,
+      history: History(
+        client,
+        store,
+        deviceId: settings.device['deviceId'] as String?,
+      ),
+      shakes: shakes,
+    );
     session = UserSession(
       client: client,
       library: library,
       downloads: downloads,
       sync: sync,
-      player: PlayerController(
-        engine: engine,
-        client: client,
+      player: player,
+      keeper: AutoDownloads(
+        player: player,
         library: library,
         downloads: downloads,
-        sync: sync,
         settings: settings,
-        shakes: shakes,
-      ),
+      )..start(),
     );
     // Listening from the last trip offline goes up before fresh progress
     // comes down.
@@ -148,6 +165,7 @@ class AppModel extends ChangeNotifier {
   Future<void> signOut() async {
     final s = session;
     if (s == null) return;
+    s.keeper.stop();
     await s.player.close();
     try {
       await s.sync.flush();

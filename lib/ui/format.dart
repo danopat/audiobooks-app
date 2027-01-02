@@ -23,3 +23,33 @@ String formatSpeed(double v) =>
 String formatSize(int bytes) => bytes >= 1 << 30
     ? '${(bytes / (1 << 30)).toStringAsFixed(1)} GB'
     : '${(bytes / (1 << 20)).round()} MB';
+
+const monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// "Today", "Yesterday" or "3 January".
+String formatDay(DateTime d, DateTime now) {
+  final days = DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+  return switch (days) {
+    0 => 'Today',
+    1 => 'Yesterday',
+    _ =>
+      '${d.day} ${monthNames[d.month - 1]}${d.year == now.year ? '' : ' ${d.year}'}',
+  };
+}

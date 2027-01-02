@@ -3,13 +3,17 @@ import 'package:provider/provider.dart';
 
 import '../api/abs_client.dart';
 import '../app.dart';
+import '../data/auto_downloads.dart';
 import '../data/downloads.dart';
 import '../data/library_store.dart';
 import '../data/settings.dart';
+import '../data/stats.dart';
 import '../player/player_controller.dart';
 import 'format.dart';
+import 'stats_page.dart';
 import 'theme.dart';
 import 'web_links.dart';
+import 'widgets.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -18,11 +22,9 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  late final Future<Map<String, dynamic>> _stats = context
-      .read<AbsClient>()
+  late final Future<ListeningStats> _stats = context
+      .read<LibraryStore>()
       .stats();
-
-  static double _n(Object? v) => v is num ? v.toDouble() : 0;
 
   static String _rewindNote(RewindAfterPause r) {
     if (r == RewindAfterPause.off) {
@@ -33,20 +35,6 @@ class _ProfilePageState extends State<ProfilePage> {
     return 'Goes back ${after(const Duration(minutes: 5))} after five minutes, '
         '${after(const Duration(hours: 1))} after an hour and '
         '${after(const Duration(days: 1))} after a day.';
-  }
-
-  /// Listening in the last seven days, today included.
-  static double _week(Map<String, dynamic> stats) {
-    final days = (stats['days'] as Map?) ?? const {};
-    final now = DateTime.now();
-    var total = 0.0;
-    for (var i = 0; i < 7; i++) {
-      final d = DateTime(now.year, now.month, now.day - i);
-      total += _n(
-        days['${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}'],
-      );
-    }
-    return total;
   }
 
   Future<void> _signOut() async {
@@ -110,18 +98,35 @@ class _ProfilePageState extends State<ProfilePage> {
                     future: _stats,
                     builder: (_, snap) {
                       final s = snap.data;
-                      String show(double Function(Map<String, dynamic>) f) =>
+                      String show(double Function(ListeningStats) f) =>
                           s == null ? '–' : formatLength(f(s));
+                      final now = DateTime.now();
                       return Column(
                         children: [
-                          _Stat('Listened today', show((s) => _n(s['today']))),
-                          _Stat('Last 7 days', show(_week)),
-                          _Stat('All time', show((s) => _n(s['totalTime']))),
+                          StatRow('Listened today', show((s) => s.onDay(now))),
+                          StatRow(
+                            'Last 7 days',
+                            show(
+                              (s) => s.week(now).fold(0, (t, d) => t + d.$2),
+                            ),
+                          ),
+                          StatRow('All time', show((s) => s.total)),
                         ],
                       );
                     },
                   ),
                 ],
+              ),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.only(left: gutter, right: 14),
+              title: const Text('More about your listening'),
+              trailing: const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.muted,
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const StatsPage()),
               ),
             ),
             const _Section('Listening'),
@@ -184,6 +189,18 @@ class _ProfilePageState extends State<ProfilePage> {
                 options: {for (final l in store.libraries) l.id: l.name},
                 onChanged: (id) => store.selectLibrary(id!),
               ),
+            _Switch(
+              'Download the next in a series',
+              'Over Wi-Fi only, when less than ${AutoDownloads.ahead.inHours} hours of a book are left.',
+              settings.downloadNext,
+              settings.setDownloadNext,
+            ),
+            _Switch(
+              'Remove finished downloads',
+              'A day after you finish a book. It stays on the server.',
+              settings.removeFinished,
+              settings.setRemoveFinished,
+            ),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: gutter),
               title: const Text('Downloads on this device'),
@@ -225,22 +242,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
-  final String label;
-  final String value;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      children: [
-        Expanded(child: Text(label)),
-        Text(value, style: Theme.of(context).textTheme.titleMedium),
-      ],
-    ),
-  );
 }
 
 class _Section extends StatelessWidget {

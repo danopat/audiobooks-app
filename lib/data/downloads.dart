@@ -25,6 +25,12 @@ class Downloads extends ChangeNotifier {
   final _wanted = <String, Book>{};
   final _errors = <String, String>{};
 
+  /// Unfinished books that the app chose itself. They wait for Wi-Fi.
+  final _byItself = <String>{};
+
+  /// Books the person removed, which the app must not fetch by itself again.
+  final _declined = <String>{};
+
   /// How much of each unfinished file has arrived, by book and track.
   final _parts = <String, Map<int, double>>{};
   final _shown = <String, double>{};
@@ -48,6 +54,17 @@ class Downloads extends ChangeNotifier {
       _wanted.containsKey(id) && !_errors.containsKey(id)
       ? _fraction(_wanted[id]!)
       : null;
+
+  bool isByItself(String id) => _byItself.contains(id);
+
+  /// Whether a book is here, on its way, or was turned down.
+  bool knows(String id) =>
+      _done.containsKey(id) ||
+      _wanted.containsKey(id) ||
+      _declined.contains(id);
+
+  /// When a downloaded book arrived.
+  DateTime savedAt(Book b) => trackFile(b.id, b.tracks.last).lastModifiedSync();
 
   /// Why a download stopped, or null.
   String? errorOf(String id) => _errors[id];
@@ -89,6 +106,13 @@ class Downloads extends ChangeNotifier {
     for (final b in await read('downloading')) {
       if (!_done.containsKey(b.id)) _wanted[b.id] = b;
     }
+    for (final (name, ids) in [
+      ('downloading-by-itself', _byItself),
+      ('declined', _declined),
+    ]) {
+      final j = await _store.read(name);
+      if (j is List) ids.addAll(j.cast<String>());
+    }
     _sub = _transfers.events.listen((e) {
       if (e.state == TransferState.failed) _failed.add((e.bookId, e.track));
       _serial(() => _onEvent(e));
@@ -96,8 +120,6 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Runs one change at a time, so that files finishing together and taps in
-  /// between never work on the same book at once.
   /// Done when everything the phone reported so far has been handled.
   @visibleForTesting
   Future<void> get idle async {
@@ -108,6 +130,8 @@ class Downloads extends ChangeNotifier {
     } while (last != _queue);
   }
 
+  /// Runs one change at a time, so that files finishing together and taps in
+  /// between never work on the same book at once.
   Future<void> _serial(Future<void> Function() f) {
     final next = _queue.then((_) => f());
     _queue = next.catchError((Object _) {});
@@ -117,17 +141,24 @@ class Downloads extends ChangeNotifier {
   Future<void> _save() => Future.wait([
     _store.write('downloads', [for (final b in _done.values) b.raw]),
     _store.write('downloading', [for (final b in _wanted.values) b.raw]),
+    _store.write('downloading-by-itself', _byItself.toList()),
+    _store.write('declined', _declined.toList()),
   ]);
 
-  Future<void> download(Book book) => _serial(() async {
-    if (isDownloaded(book.id)) return;
-    _wanted[book.id] = book;
-    _errors.remove(book.id);
-    _renewals.removeWhere((k, _) => k.$1 == book.id);
-    notifyListeners();
-    await _save();
-    await _fetchMissing(book);
-  });
+  /// Fetches a book. With [byItself] it was not asked for, and waits for
+  /// Wi-Fi.
+  Future<void> download(Book book, {bool byItself = false}) =>
+      _serial(() async {
+        if (isDownloaded(book.id) || (byItself && knows(book.id))) return;
+        byItself ? _byItself.add(book.id) : _byItself.remove(book.id);
+        _declined.remove(book.id);
+        _wanted[book.id] = book;
+        _errors.remove(book.id);
+        _renewals.removeWhere((k, _) => k.$1 == book.id);
+        notifyListeners();
+        await _save();
+        await _fetchMissing(book);
+      });
 
   /// Catches up with what happened while the app was away.
   Future<void> resume() => _serial(() async {
@@ -168,6 +199,7 @@ class Downloads extends ChangeNotifier {
               token: account.accessToken,
               folder: _folder(b.id),
               filename: _filename(t),
+              byItself: _byItself.contains(b.id),
             ),
         ]);
         _failed.removeAll([for (final t in missing) (b.id, t.index)]);
@@ -177,6 +209,9 @@ class Downloads extends ChangeNotifier {
       _errors[b.id] = _waiting;
     } on ApiException catch (e) {
       _errors[b.id] = e.message;
+    } catch (_) {
+      // The phone's download service refused, or the disk did.
+      _errors[b.id] = "The download couldn't start. Try again.";
     }
     notifyListeners();
   }
@@ -259,6 +294,7 @@ class Downloads extends ChangeNotifier {
   }
 
   void _clearState(String id) {
+    _byItself.remove(id);
     _errors.remove(id);
     _parts.remove(id);
     _shown.remove(id);
@@ -272,6 +308,7 @@ class Downloads extends ChangeNotifier {
   Future<void> _forget(String id) async {
     final unfinished = _wanted.remove(id) != null;
     _done.remove(id);
+    _declined.add(id);
     _clearState(id);
     notifyListeners();
     await _save();

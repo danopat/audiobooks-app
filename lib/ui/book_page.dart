@@ -238,6 +238,20 @@ class _BookPageState extends State<BookPage> {
                         ),
                       ),
                     ),
+                  if (context.select<Downloads, bool>(
+                    (d) =>
+                        d.isByItself(_book.id) &&
+                        d.progressOf(_book.id) != null,
+                  ))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
+                      child: Text(
+                        'Next in your series, so it downloads by itself over Wi-Fi.',
+                        style: text.bodyMedium?.copyWith(
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ),
                   if (next != null && (p?.isFinished ?? false))
                     Padding(
                       padding: const EdgeInsets.fromLTRB(gutter, 12, gutter, 0),

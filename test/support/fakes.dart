@@ -93,6 +93,14 @@ class FakeEngine implements AudioEngine {
   Future<void> seek(double position) async => this.position = position;
   @override
   Future<void> setSpeed(double speed) async => this.speed = speed;
+  double boost = 0;
+  bool shorten = false;
+  @override
+  bool get canShortenPauses => true;
+  @override
+  Future<void> setBoost(double decibels) async => boost = decibels;
+  @override
+  Future<void> setShortenPauses(bool on) async => shorten = on;
   double volume = 1;
   bool remoteSeek = false;
   @override
@@ -186,6 +194,9 @@ class FakeServer {
   List<Map<String, dynamic>> books;
   List<Map<String, dynamic>> progress;
   final sessions = <String, Map<String, dynamic>>{};
+  final bookmarks = <Map<String, dynamic>>[];
+  Map<String, Object> days = {};
+  Map<String, Object> listenedTo = {};
   final log = <String>[];
   String access = 'access-1';
   String refresh = 'refresh-1';
@@ -233,13 +244,14 @@ class FakeServer {
     }
     if (path == '/api/libraries/lib1/items') return ok({'results': books});
     if (path == '/api/me') {
-      return ok({'mediaProgress': progress, 'bookmarks': <Object>[]});
+      return ok({'mediaProgress': progress, 'bookmarks': bookmarks});
     }
     if (path == '/api/me/listening-stats') {
       return ok({
         'totalTime': 90000,
         'today': 2400,
-        'days': <String, Object>{},
+        'days': days,
+        'items': listenedTo,
       });
     }
     if (path.startsWith('/api/me/progress/')) {
@@ -247,6 +259,22 @@ class FakeServer {
           .where((p) => p['libraryItemId'] == path.split('/').last)
           .firstOrNull;
       return p == null ? http.Response('', 404) : ok(p);
+    }
+    if (path.startsWith('/api/me/item/listening-sessions/')) {
+      final id = path.split('/').last;
+      return ok({
+        'sessions': [
+          for (final s in sessions.values)
+            if (s['libraryItemId'] == id) s,
+        ],
+      });
+    }
+    if (path.endsWith('/bookmark')) {
+      final b = jsonDecode(r.body) as Map<String, dynamic>;
+      bookmarks
+        ..removeWhere((x) => x['time'] == b['time'])
+        ..add({...b, 'libraryItemId': path.split('/')[4]});
+      return ok(b);
     }
     if (path == '/api/session/local') {
       if (sessionStatus != 200) return http.Response('no', sessionStatus);

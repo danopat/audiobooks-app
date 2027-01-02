@@ -25,6 +25,14 @@ import background_downloader
       UIDevice.current.isProximityMonitoringEnabled = call.arguments as? Bool ?? false
       result(nil)
     }
+    VoiceBoost.watchPlayers()
+    let sound = FlutterMethodChannel(
+      name: "com.danopat.audiobooks_app/sound", binaryMessenger: engine.binaryMessenger)
+    sound.setMethodCallHandler { call, result in
+      guard call.method == "boost" else { return result(FlutterMethodNotImplemented) }
+      VoiceBoost.set(decibels: call.arguments as? Double ?? 0)
+      result(nil)
+    }
     PlaybackToggle.run = { await bridge.toggle() }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

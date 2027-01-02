@@ -436,3 +436,23 @@ class EmptyNote extends StatelessWidget {
     ),
   );
 }
+
+/// A fact and its value on one line.
+class StatRow extends StatelessWidget {
+  const StatRow(this.label, this.value, {super.key});
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+        const SizedBox(width: 12),
+        Text(value, style: Theme.of(context).textTheme.titleMedium),
+      ],
+    ),
+  );
+}

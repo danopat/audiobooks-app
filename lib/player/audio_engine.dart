@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart' as svc;
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 class EngineState {
@@ -57,6 +59,13 @@ abstract class AudioEngine {
   /// From 0 to 1, on top of the phone's own volume.
   Future<void> setVolume(double volume);
   Future<void> stop();
+
+  /// Makes quiet recordings louder, by 0 to 12 decibels.
+  Future<void> setBoost(double decibels);
+
+  /// Whether this phone can play less of the silence between sentences.
+  bool get canShortenPauses;
+  Future<void> setShortenPauses(bool on);
 
   /// Whether the bar on the lock screen can be dragged.
   void allowRemoteSeek(bool allow);
@@ -141,6 +150,7 @@ class JustAudioEngine implements AudioEngine {
         androidNotificationChannelId: 'com.danopat.audiobooks_app.playback',
         androidNotificationChannelName: 'Playback',
         androidNotificationOngoing: true,
+        androidNotificationIcon: 'drawable/notification_icon',
         rewindInterval: Duration(seconds: 15),
         fastForwardInterval: Duration(seconds: 30),
       ),
@@ -149,7 +159,13 @@ class JustAudioEngine implements AudioEngine {
   }
 
   final _RemoteHandler _handler;
-  final _player = AudioPlayer();
+  final _loudness = AndroidLoudnessEnhancer();
+  late final _player = AudioPlayer(
+    audioPipeline: AudioPipeline(
+      androidAudioEffects: [if (Platform.isAndroid) _loudness],
+    ),
+  );
+  static const _sound = MethodChannel('com.danopat.audiobooks_app/sound');
   final _states = StreamController<EngineState>.broadcast();
   List<double> _starts = const [0];
   bool _starting = false;
@@ -229,6 +245,28 @@ class JustAudioEngine implements AudioEngine {
   Future<void> setSpeed(double speed) => _player.setSpeed(speed);
   @override
   Future<void> setVolume(double volume) => _player.setVolume(volume);
+
+  @override
+  Future<void> setBoost(double decibels) async {
+    try {
+      if (Platform.isAndroid) {
+        await _loudness.setTargetGain(decibels);
+        await _loudness.setEnabled(decibels > 0);
+      } else {
+        await _sound.invokeMethod<void>('boost', decibels);
+      }
+    } on PlatformException {
+      // Some phones have no such effect. The book plays as recorded.
+    }
+  }
+
+  // The iPhone's player has nothing like it.
+  @override
+  bool get canShortenPauses => Platform.isAndroid;
+  @override
+  Future<void> setShortenPauses(bool on) async {
+    if (canShortenPauses) await _player.setSkipSilenceEnabled(on);
+  }
 
   @override
   void describe({

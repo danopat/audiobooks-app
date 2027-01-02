@@ -1,0 +1,76 @@
+name: Phone
+# Uses the app on a virtual Android phone with a real Audiobookshelf server.
+on:
+  pull_request:
+    paths: [lib/**, android/**, tool/**, pubspec.*, .github/workflows/phone.yml]
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.50.4
+  SDK_IMAGE: system-images;android-35;google_apis;x86_64
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start a virtual phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) 2> /dev/null | "$tools/sdkmanager" "emulator" "platform-tools" "$SDK_IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n phone -k "$SDK_IMAGE" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader_indirect \
+            -no-snapshot -no-boot-anim -memory 4096 -partition-size 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sleep 20
+          cat "$RUNNER_TEMP/emulator.log"
+          pgrep -f qemu-system
+      - name: Start a server with books
+        run: |
+          sudo apt-get install -yq ffmpeg > /dev/null
+          mkdir -p "$RUNNER_TEMP/books"
+          docker run -d --name abs -p 13378:80 -v "$RUNNER_TEMP/books:/audiobooks" ghcr.io/advplyr/audiobookshelf:3.0.1
+          tool/seed_server.sh http://127.0.0.1:13378 "$RUNNER_TEMP/books" /audiobooks
+      # The same app need not be built again when only the test changed.
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: build/app/outputs/flutter-apk/app-release.apk
+          key: app-${{ env.FLUTTER_VERSION }}-${{ hashFiles('lib/**', 'android/**', 'assets/**', 'pubspec.*') }}
+      - name: Get Flutter
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build the app
+        if: steps.app.outputs.cache-hit != 'true'
+        run: flutter build apk --release --target-platform android-x64
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/app/outputs/flutter-apk/app-release.apk
+          key: ${{ steps.app.outputs.cache-primary-key }}
+      - name: Wait for the phone
+        run: |
+          timeout 300 adb wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Use the app
+        run: python3 tool/phone_test.py build/app/outputs/flutter-apk/app-release.apk results
+      - if: always()
+        run: |
+          cat results/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+          tail -20 "$RUNNER_TEMP/emulator.log" || true
+          docker logs abs 2>&1 | tail -40 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone
+          path: results

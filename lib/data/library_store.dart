@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../api/abs_client.dart';
 import '../api/models.dart';
 import 'json_store.dart';
+import 'stats.dart';
 
 /// The books, progress and bookmarks of the chosen library. What was last
 /// loaded is kept on the device, so the app opens at once and works offline.
@@ -231,6 +232,34 @@ class LibraryStore extends ChangeNotifier {
     ];
     notifyListeners();
     unawaited(_saveMeta());
+  }
+
+  /// Gives a bookmark the listener's own words.
+  Future<void> renameBookmark(Bookmark b, String title) async {
+    await _client.renameBookmark(b.itemId, b.time, title);
+    _bookmarks = [
+      for (final x in _bookmarks)
+        x.itemId == b.itemId && x.time == b.time
+            ? Bookmark(itemId: b.itemId, time: b.time, title: title)
+            : x,
+    ];
+    notifyListeners();
+    unawaited(_saveMeta());
+  }
+
+  /// Listening statistics, or the last ones seen when the server is away.
+  Future<ListeningStats> stats() async {
+    try {
+      final j = await _client.stats();
+      // The sessions in it are long and not used.
+      j.remove('recentSessions');
+      unawaited(_store.write('stats', j));
+      return ListeningStats.fromJson(j);
+    } catch (_) {
+      final saved = await _store.read('stats');
+      if (saved is Map<String, dynamic>) return ListeningStats.fromJson(saved);
+      rethrow;
+    }
   }
 
   Future<void> removeBookmark(Bookmark b) async {

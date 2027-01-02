@@ -10,6 +10,7 @@ import 'package:audiobooks_app/api/abs_client.dart';
 import 'package:audiobooks_app/data/downloads.dart';
 import 'package:audiobooks_app/data/json_store.dart';
 import 'package:audiobooks_app/data/progress_sync.dart';
+import 'package:audiobooks_app/data/stats.dart';
 import 'package:audiobooks_app/data/transfers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -102,7 +103,11 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('abs');
     addTearDown(() => dir.deleteSync(recursive: true));
     final store = JsonStore(dir);
-    final sync = ProgressSync(client, store)..begin(book, 0, local: false);
+    final sync = ProgressSync(
+      client,
+      store,
+      device: {'deviceId': 'live-${DateTime.now().millisecondsSinceEpoch}'},
+    )..begin(book, 0, local: false);
     sync.update(42, 42);
     await sync.flush();
     expect(sync.pendingCount, 0);
@@ -110,7 +115,12 @@ void main() {
     sync.update(50, 8);
     await sync.flush();
     expect((await client.progress(book.id))!.currentTime, 50);
-    expect((await client.stats())['totalTime'], greaterThanOrEqualTo(50));
+    final stats = ListeningStats.fromJson(await client.stats());
+    expect(stats.total, greaterThanOrEqualTo(50));
+    expect(stats.onDay(DateTime.now()), greaterThanOrEqualTo(50));
+    final past = (await client.sessions(book.id)).first;
+    expect(past.deviceId, sync.device!['deviceId']);
+    expect((past.from, past.to, past.listened), (0, 50, 50));
 
     await client.setFinished(book.id, true);
     expect((await client.progress(book.id))!.isFinished, isTrue);
@@ -120,6 +130,12 @@ void main() {
     await client.addBookmark(book.id, 33, 'Here');
     var marks = (await client.me()).$2.where((b) => b.itemId == book.id);
     expect(marks.map((b) => b.time), contains(33));
+    await client.renameBookmark(book.id, 33, 'Why: a note, with “quotes”');
+    marks = (await client.me()).$2.where((b) => b.itemId == book.id);
+    expect(
+      marks.firstWhere((b) => b.time == 33).title,
+      'Why: a note, with “quotes”',
+    );
     await client.removeBookmark(book.id, 33);
     marks = (await client.me()).$2.where((b) => b.itemId == book.id);
     expect(marks.map((b) => b.time), isNot(contains(33)));
